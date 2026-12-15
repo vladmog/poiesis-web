@@ -1,0 +1,694 @@
+/* Brutalist, no shadows, no gradients, no rounded corners. Light is the
+   original black-on-white; dark inverts it rather than softening it.
+   Every colour is a token so both themes - and the preview SVG, which is
+   built in JS - stay in step.
+
+   Three meanings, and never two of them on one element:
+     accent          what is SELECTED
+     warn            what could GO WRONG
+     solid fg fill   the ACTION you asked for                                 */
+:root {
+  --bg: #fff;
+  --fg: #000;
+  --panel: #f5f5f5;
+  --dim: #777;
+  --warn: #c00;
+  --on-warn: #fff;      /* text on a warn-coloured fill */
+  --paper: #fff;        /* the sheet the preview draws on */
+  --ghost: #ccc;        /* ink the crop is cutting away */
+  --scrim: rgba(255, 255, 255, 0.9);
+  --accent: oklch(0.52 0.19 262);
+  --on-accent: #fff;    /* text on an accent-coloured fill */
+  --wash: oklch(0.52 0.19 262 / 0.09);   /* accent at low alpha */
+  --line: 1px solid var(--fg);
+  --pad: 1rem;
+  color-scheme: light;  /* native selects, spinners and scrollbars follow */
+}
+
+/* Not quite #000: a pure-black field makes the thin 1px rules bloom. The accent
+   lightens here so it keeps the same contrast against the field it sits on. */
+:root:is([data-theme="dark"], [data-theme^="dark-"]) {
+  --bg: #0c0c0c;
+  --fg: #e8e8e8;
+  --panel: #171717;
+  --dim: #8a8a8a;
+  --warn: #ff5f56;
+  --on-warn: #0c0c0c;
+  --paper: #121212;
+  --ghost: #3d3d3d;
+  --scrim: rgba(0, 0, 0, 0.9);
+  --accent: oklch(0.72 0.16 262);
+  --on-accent: #0c0c0c;
+  --wash: oklch(0.72 0.16 262 / 0.16);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+/* Several things here are hidden with the attribute while their class says
+   display:inline-flex or flex, and an author rule outranks the browser's. */
+[hidden] { display: none !important; }
+
+html, body {
+  margin: 0; padding: 0; height: 100%;
+  background: var(--bg); color: var(--fg);
+  font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-size: 16px; letter-spacing: 0.02em;
+  -webkit-font-smoothing: antialiased;
+}
+body { display: flex; flex-direction: column; overflow: hidden; }
+
+/* --- type ------------------------------------------------------------------
+   Raised from the 9-11px this app used to be set in, because most of it is
+   read rather than scanned. Uppercase and letterspacing stay on chrome only:
+   names, numbers and prose are set plainly. */
+h1, h2, h3 { margin: 0; font-weight: 700; }
+h1 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.34em; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.16em; }
+h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.16em; }
+.u { text-transform: uppercase; letter-spacing: 0.14em; }
+.mono { font-variant-numeric: tabular-nums; }
+.sub {
+  font-size: 10px; color: var(--dim);
+  text-transform: uppercase; letter-spacing: 0.14em;
+}
+.hint {
+  font-size: 10px; color: var(--dim); line-height: 1.5;
+  text-transform: uppercase; letter-spacing: 0.1em; margin: 0.5rem 0 0;
+}
+.prose { font-size: 12px; line-height: 1.65; margin: 0; letter-spacing: 0.01em; }
+.spacer { flex: 1; }
+.divider { width: 1px; height: 20px; background: var(--dim); flex: none; }
+.hr { flex: 1; height: 1px; background: var(--ghost); }
+
+/* --- icons -----------------------------------------------------------------
+   One 16px grid, 1.25 stroke, square caps, miter joins, and currentColor - so
+   an icon takes the colour of whatever it sits in and follows both the theme
+   and the accent without being told. */
+.i {
+  width: 14px; height: 14px; flex: none;
+  stroke: currentColor; fill: none; stroke-width: 1.25;
+  stroke-linecap: square; stroke-linejoin: miter;
+}
+.i.big { width: 16px; height: 16px; }
+.i.quiet { color: var(--dim); }
+.i.bad { color: var(--warn); }
+.i.sel { color: var(--accent); }
+
+/* --- controls --------------------------------------------------------------- */
+button {
+  font-family: inherit; font-size: 11px;
+  text-transform: uppercase; letter-spacing: 0.14em;
+  padding: 7px 10px; background: var(--bg); color: var(--fg);
+  border: var(--line); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: 6px; white-space: nowrap;
+}
+button:hover:not(:disabled) { background: var(--fg); color: var(--bg); }
+button:disabled { color: var(--dim); border-color: var(--dim); cursor: not-allowed; }
+button.solid { background: var(--fg); color: var(--bg); }
+button.solid:hover:not(:disabled) { background: var(--bg); color: var(--fg); }
+/* Order matters: without spelling the colour out here, `button.solid`'s white
+   ink would sit on the white a disabled button falls back to. */
+button.solid:disabled { background: var(--bg); color: var(--dim); border-color: var(--dim); }
+button.danger { border-color: var(--warn); color: var(--warn); }
+button.danger:hover:not(:disabled) { background: var(--warn); border-color: var(--warn); color: var(--on-warn); }
+button.danger.solid { background: var(--warn); border-color: var(--warn); color: var(--on-warn); }
+button.danger:disabled { border-color: var(--dim); color: var(--dim); background: var(--bg); }
+button.wide { width: 100%; }
+button.big { padding: 15px; font-size: 13px; letter-spacing: 0.2em; gap: 10px; }
+button.ico { padding: 6px; }
+button.linkish {
+  border: none; background: none; padding: 4px 0; gap: 7px;
+  font-size: 14px; text-transform: none; letter-spacing: 0.02em;
+  min-width: 0; max-width: 22rem;
+}
+button.linkish:hover:not(:disabled) { background: none; color: var(--accent); }
+button.linkish span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+input, select, textarea {
+  font-family: inherit; font-size: 12px; padding: 7px 8px;
+  border: var(--line); background: var(--bg); color: var(--fg); width: 100%;
+  letter-spacing: 0.02em;
+}
+input:focus, select:focus, textarea:focus {
+  outline: none; border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent);
+}
+textarea {
+  font-family: ui-monospace, Menlo, monospace; resize: vertical; letter-spacing: 0;
+}
+input[type=file] { border: none; padding: 0; font-size: 10px; }
+/* The native file button is the one control the browser paints itself, and in
+   dark mode it comes out a light grey slab. Dress it like the others. */
+input[type=file]::file-selector-button {
+  font-family: inherit; font-size: 11px; text-transform: uppercase; letter-spacing: 0.14em;
+  padding: 7px 10px; margin-right: 0.5rem;
+  background: var(--bg); color: var(--fg); border: var(--line); cursor: pointer;
+}
+input[type=file]::file-selector-button:hover { background: var(--fg); color: var(--bg); }
+
+.row { display: flex; gap: 0.5rem; align-items: center; margin-bottom: 0.5rem; }
+.row:last-child { margin-bottom: 0; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4rem; }
+.grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.4rem; }
+.field { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.field label, .fl {
+  font-size: 10px; color: var(--dim);
+  text-transform: uppercase; letter-spacing: 0.12em;
+}
+.fl { display: block; margin-bottom: 5px; }
+
+/* A block is a run of related controls, fenced off by one hairline. */
+.block { border-top: 1px solid var(--ghost); padding-top: 0.85rem; margin-top: 0.85rem; }
+.block-head { display: flex; align-items: center; gap: 8px; margin-bottom: 0.6rem; }
+.block-head .sub { color: var(--fg); }
+
+/* --- chips ------------------------------------------------------------------ */
+.chip {
+  font-size: 10px; text-transform: uppercase; letter-spacing: 0.14em;
+  border: 1px solid var(--dim); color: var(--dim); background: var(--bg);
+  padding: 5px 8px; display: inline-flex; align-items: center; gap: 6px;
+  white-space: nowrap;
+}
+.chip.mono { font-size: 12px; letter-spacing: 0.05em; }
+.chip.on { border-color: var(--fg); color: var(--fg); }
+.chip.warn { border-color: var(--warn); background: var(--warn); color: var(--on-warn); }
+.chip.warnline { border-color: var(--warn); color: var(--warn); background: transparent; }
+button.chip.toggle { padding: 5px 8px; }
+button.chip.toggle:hover:not(:disabled) { background: var(--bg); color: var(--fg); border-color: var(--fg); }
+button.chip.toggle.on { border-color: var(--accent); color: var(--accent); }
+
+/* --- switches ---------------------------------------------------------------
+   A checkbox is still a checkbox; only its skin changes. */
+.switch {
+  display: flex; align-items: center; gap: 8px; margin-top: 0.75rem;
+  font-size: 11px; text-transform: uppercase; letter-spacing: 0.12em;
+  color: var(--dim); cursor: pointer;
+}
+.switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+.switch .track {
+  width: 30px; height: 16px; flex: none; border: 1px solid var(--dim);
+  display: inline-flex; align-items: center; padding: 2px;
+}
+.switch .track::after { content: ''; width: 10px; height: 10px; background: var(--dim); }
+.switch input:checked + .track { border-color: var(--accent); background: var(--accent); justify-content: flex-end; }
+.switch input:checked + .track::after { background: var(--on-accent); }
+.switch input:checked ~ .lbl { color: var(--fg); }
+.switch input:focus-visible + .track { outline: 1px solid var(--accent); outline-offset: 2px; }
+
+/* --- segmented controls ----------------------------------------------------
+   Fit, shape and jog step: pick one of a handful, drawn rather than listed. */
+.segmented { display: grid; }
+.segmented.two { grid-template-columns: 1fr 1fr; }
+.segmented.quad { grid-template-columns: 1fr 1fr; }
+.segmented button { border-right: none; }
+.segmented.two button:last-child { border-right: var(--line); }
+.segmented.quad button:nth-child(2n) { border-right: var(--line); }
+.segmented.quad button:nth-child(n + 3) { border-top: none; }
+.segmented button.on {
+  border-color: var(--accent); color: var(--accent); background: var(--wash);
+}
+.segmented button.on:hover:not(:disabled) { background: var(--wash); color: var(--accent); }
+/* Two neighbours both wearing the accent border would hide the seam. */
+.segmented button.on + button { border-left: 1px solid var(--accent); }
+.segmented.off { opacity: 0.5; }
+
+/* Jog step gear change: the tap that moved it is worth confirming, including
+   when the ladder is already at its end. */
+@keyframes bump { from { background: var(--fg); color: var(--bg); } }
+.segmented.bumped button.on { animation: bump 0.25s ease-out; }
+
+/* --- align: a 3x3 of where the piece lands --------------------------------- */
+.align-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; }
+.align-grid button {
+  width: 100%; aspect-ratio: 1; padding: 4px; border: 1px solid var(--dim);
+  display: flex;
+}
+.align-grid button span { width: 5px; height: 5px; background: var(--dim); display: block; }
+.align-grid button:hover:not(:disabled) { background: var(--bg); border-color: var(--fg); }
+.align-grid button:hover:not(:disabled) span { background: var(--fg); }
+.align-grid button.on { border-color: var(--accent); background: var(--accent); }
+.align-grid button.on span { background: var(--on-accent); }
+.align-grid button[data-value^="t"] { align-items: flex-start; }
+.align-grid button[data-value^="c"] { align-items: center; }
+.align-grid button[data-value^="b"] { align-items: flex-end; }
+.align-grid button[data-value$="l"] { justify-content: flex-start; }
+.align-grid button[data-value$="c"] { justify-content: center; }
+.align-grid button[data-value$="r"] { justify-content: flex-end; }
+
+/* --- top bar ---------------------------------------------------------------- */
+#topbar {
+  flex: none; height: 56px; display: flex; align-items: center; gap: 14px;
+  padding: 0 16px; border-bottom: var(--line); min-width: 0;
+}
+.status-bar { display: flex; align-items: center; gap: 8px; min-width: 0; }
+
+/* --- the corner-capture bar -------------------------------------------------
+   Accent, because it is naming the thing that is selected: the corner the
+   machine is about to be told it is standing on. */
+#modebar {
+  flex: none; height: 34px; display: flex; align-items: center; gap: 12px;
+  padding: 0 16px; background: var(--wash);
+  border-bottom: 1px solid var(--accent); border-left: 3px solid var(--accent);
+  color: var(--accent);
+}
+#modebar[hidden] { display: none; }
+#modebar .i { color: var(--accent); }
+#mode-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.14em; }
+#mode-hint { color: var(--dim); letter-spacing: 0.12em; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; }
+#mode-hint b { color: var(--fg); font-weight: 400; }
+#modebar button { border-color: var(--accent); color: var(--accent); padding: 4px 9px; }
+#modebar button:hover { background: var(--accent); color: var(--on-accent); }
+
+/* --- the plot bar ----------------------------------------------------------- */
+#plotbar {
+  flex: none; height: 40px; position: relative; display: flex; align-items: center;
+  gap: 14px; padding: 0 16px; background: var(--panel);
+  border-bottom: var(--line);
+}
+#plotbar[hidden] { display: none; }
+#plotbar > * { position: relative; }
+#plot-fill {
+  position: absolute; inset: 0 auto 0 0; width: 0;
+  background: var(--wash); border-right: 2px solid var(--accent);
+}
+#plot-word {
+  font-size: 11px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.16em; color: var(--accent);
+}
+#plot-pct { font-size: 13px; }
+
+/* --- layout ----------------------------------------------------------------- */
+main {
+  flex: 1; display: grid;
+  grid-template-columns: 300px minmax(0, 1fr) 328px;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0; overflow: hidden;
+}
+#rail { border-right: var(--line); display: flex; flex-direction: column; min-height: 0; }
+#stage-col { display: flex; flex-direction: column; min-width: 0; min-height: 0;
+  background: var(--panel); }
+#inspector { border-left: var(--line); display: flex; flex-direction: column; min-height: 0; }
+
+.panel-head {
+  flex: none; height: 44px; display: flex; align-items: center; gap: 8px;
+  padding: 0 12px; border-bottom: var(--line);
+}
+.panel-head button { padding: 6px 8px; }
+.panel-head button span { display: inline; }
+
+/* --- the plan tree ---------------------------------------------------------- */
+.tree { flex: 1; overflow: auto; min-height: 0; }
+.tree .empty {
+  font-size: 10px; color: var(--dim); text-transform: uppercase;
+  letter-spacing: 0.1em; line-height: 1.6; padding: 12px; margin: 0;
+}
+/* Depth is an indent rather than nested boxes: the tree is two or three levels
+   deep and an indent survives a long name better. */
+.tree .row {
+  display: flex; align-items: center; gap: 8px; margin: 0;
+  padding: 9px 10px 9px calc(10px + var(--depth, 0) * 14px);
+  border-bottom: 1px solid var(--ghost); border-left: 3px solid transparent;
+  font-size: 13px; cursor: pointer;
+}
+.tree .row.page, .tree .row.group { cursor: default; }
+.tree .row:hover { background: var(--panel); }
+.tree .row.sel { background: var(--wash); border-left-color: var(--accent); }
+.tree .row.sel:hover { background: var(--wash); }
+.tree .row.sel .nm, .tree .row.sel .nt { color: var(--accent); }
+/* Being selected does not make a problem less of a problem. */
+.tree .row.sel .nt.bad { color: var(--warn); }
+.tree .row.sel .i:not(.bad) { color: var(--accent); }
+.tree .row.off { color: var(--dim); }
+.tree .row.off .i { color: var(--dim); }
+.nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nm.struck { text-decoration: line-through; }
+.nm.u { font-size: 11px; }
+.nt {
+  font-size: 10px; color: var(--dim); text-transform: uppercase;
+  letter-spacing: 0.1em; white-space: nowrap;
+}
+.nt.bad { color: var(--warn); }
+.badge {
+  font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--dim); border: 1px solid var(--dim); padding: 0 3px;
+}
+.tree .slot { width: 14px; flex: none; }
+.tree .caret {
+  width: 14px; height: 14px; padding: 0; border: none; background: none;
+  color: var(--dim); flex: none;
+}
+.tree .caret:hover { background: none; color: var(--fg); }
+/* Selection checkboxes appear before the disclosure column. */
+.tree .pick {
+  appearance: none; -webkit-appearance: none;
+  width: 12px; height: 12px; flex: none; padding: 0; margin: 1px;
+  border: 1px solid var(--dim); background: var(--bg); cursor: pointer;
+}
+.tree .pick:checked { background: var(--fg); border-color: var(--fg); }
+
+/* --- the machine dock ------------------------------------------------------- */
+#machine-dock { flex: none; border-top: var(--line); padding: 12px; }
+#machine-dock summary { cursor: pointer; margin-top: 0.6rem; }
+#machine-dock .hint { margin-top: 0.6rem; }
+
+/* --- the stage -------------------------------------------------------------- */
+#stage-bar {
+  flex: none; height: 38px; display: flex; align-items: center; gap: 8px;
+  padding: 0 12px; border-bottom: var(--line); background: var(--bg);
+  overflow-x: auto;
+}
+#stage-bar button { padding: 5px 8px; }
+#preview-wrap { flex: 1; padding: var(--pad); min-height: 0; display: flex; }
+/* position:relative so the crop editor's bar can anchor to it. */
+#preview { flex: 1; border: var(--line); background: var(--panel);
+  min-width: 0; min-height: 0; position: relative; }
+/* The drawing is letterboxed inside the box, so it is bounded by both the
+   column's width and the height the viewport leaves. */
+#preview svg { display: block; width: 100%; height: 100%; }
+
+/* The preview and the crop editor are assembled in JS, so their colours live
+   here as classes rather than as fill/stroke attributes - CSS beats a
+   presentation attribute, and this is the only way the drawing follows the
+   theme. */
+#preview .paper { fill: var(--paper); stroke: var(--fg); }
+#preview .quad,
+#preview .ink,
+#preview .pen { stroke: var(--fg); }
+#preview .grid { stroke: var(--ghost); }
+#preview .travel { stroke: var(--dim); }
+/* Areas are drawn dimmer than ink so a page full of them stays readable, and
+   the selected one steps forward rather than the rest disappearing. */
+#preview .area { stroke: var(--dim); }
+#preview .area.sel { stroke: var(--accent); }
+#preview .area.bad { stroke: var(--warn); }
+#preview .area.off { opacity: 0.4; }
+#preview .area-label { fill: var(--dim); stroke: none; }
+#preview .area-label.sel { fill: var(--accent); }
+#preview .area-label.bad { fill: var(--warn); }
+#preview .area-label.off { opacity: 0.4; }
+#preview polygon.area { cursor: pointer; }
+#preview .corner-dot { fill: var(--fg); }
+#preview .pen.down { stroke: var(--warn); }
+#preview .crop-ghost { stroke: var(--ghost); }
+#preview .crop-ink { stroke: var(--fg); }
+#preview .crop-outline { stroke: var(--fg); }
+#preview .crop-handle { fill: var(--fg); }
+#preview .crop-outline.bad { stroke: var(--warn); }
+#preview .crop-handle.bad { fill: var(--warn); }
+
+/* Whichever view owns #preview fills it. touch-action:none is what stops the
+   browser swallowing the pinch and drag gestures before the page sees them. */
+.stage { position: relative; width: 100%; height: 100%; }
+.stage { -webkit-user-select: none; user-select: none; }
+.stage svg { display: block; width: 100%; height: 100%; touch-action: none; -webkit-user-select: none; user-select: none; }
+.crop-stage svg { cursor: grab; }
+.crop-stage svg:active { cursor: grabbing; }
+/* body's letter-spacing computes to an absolute 0.32px and is inherited here,
+   where one px is one INCH - which would pull "TL", or an area's name, apart
+   across the whole drawing. */
+.stage svg text { letter-spacing: 0; }
+.crop-bar {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  display: flex; align-items: center; gap: 0.5rem;
+  padding: 0.5rem; border-top: var(--line); background: var(--bg);
+}
+.crop-bar span {
+  flex: 1; font-size: 10px; color: var(--dim);
+  text-transform: uppercase; letter-spacing: 0.1em;
+}
+
+/* --- the inspector ---------------------------------------------------------- */
+.insp-title {
+  font-size: 14px; flex: 1; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#insp-body { flex: 1; overflow: auto; min-height: 0; padding: 14px; }
+#insp-empty {
+  font-size: 11px; color: var(--dim); line-height: 1.7;
+  text-transform: uppercase; letter-spacing: 0.1em; margin: 0;
+}
+#insp-foot { flex: none; border-top: var(--line); padding: 12px; }
+.clock { display: flex; align-items: baseline; gap: 10px; }
+#plot-elapsed { font-size: 30px; }
+#plot-total { font-size: 18px; color: var(--dim); }
+
+/* --- corners ----------------------------------------------------------------- */
+.corner-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.corner { border: 1px solid var(--dim); padding: 8px; }
+.corner.set { border-color: var(--fg); }
+.corner .label {
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 10px; color: var(--dim);
+  text-transform: uppercase; letter-spacing: 0.12em;
+}
+.corner.set .label { color: var(--fg); }
+.corner .val {
+  font-size: 13px; font-variant-numeric: tabular-nums;
+  margin: 5px 0 7px; color: var(--dim);
+}
+.corner.set .val { color: var(--fg); }
+.corner .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.corner .acts button { padding: 5px 0; font-size: 10px; letter-spacing: 0.1em; }
+/* The one the machine is being asked for next. */
+.corner.next { border: 2px solid var(--accent); padding: 7px; background: var(--wash); }
+.corner.next .label { color: var(--accent); }
+/* Solid fill is the action you asked for - but only while it can be taken. */
+.corner.next .acts button[data-set]:not(:disabled) { background: var(--fg); color: var(--bg); }
+.corner.next .acts button[data-set]:hover:not(:disabled) { background: var(--bg); color: var(--fg); }
+
+/* --- the jog pad ------------------------------------------------------------- */
+.jog { display: flex; gap: 12px; align-items: flex-start; }
+.dpad {
+  display: grid; grid-template-columns: repeat(3, 38px);
+  grid-auto-rows: 34px; gap: 4px; flex: none;
+}
+.dpad button { padding: 0; }
+.jog-readout {
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; color: var(--dim); border: 1px solid var(--ghost);
+}
+.jog-side { flex: 1; min-width: 0; }
+.jog-side .segmented button { padding: 6px 0; }
+
+/* --- placement ---------------------------------------------------------------- */
+.placement { display: flex; gap: 14px; align-items: flex-start; }
+.align-col { width: 96px; flex: none; }
+.align-side { flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+
+/* --- readouts ----------------------------------------------------------------- */
+dl.readout {
+  display: grid; grid-template-columns: auto 1fr; gap: 6px 12px;
+  margin: 0.85rem 0 0; font-size: 11px;
+}
+dl.readout dt { color: var(--dim); letter-spacing: 0.12em; text-transform: uppercase; }
+dl.readout dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+dl.readout dd.bad { color: var(--warn); }
+
+.member-row {
+  display: flex; align-items: center; gap: 0.5rem;
+  padding: 0.25rem 0; font-size: 12px;
+}
+.member-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.member-row button { padding: 4px 8px; font-size: 10px; }
+
+/* One vertex per row: its name, then x and y. Labelling the rows rather than
+   the columns keeps TL/TR/BR/BL in the reading order the quad is stored in. */
+.vertex {
+  display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.4rem;
+  align-items: center; margin-bottom: 0.3rem;
+}
+.vertex span {
+  font-size: 10px; color: var(--dim);
+  letter-spacing: 0.12em; text-transform: uppercase;
+}
+
+/* --- tabs --------------------------------------------------------------------- */
+.tabs { display: flex; margin-bottom: 0.75rem; }
+.tabs button { flex: 1; border-right: none; }
+.tabs button:last-child { border-right: var(--line); }
+.tabs button.active { border-color: var(--accent); color: var(--accent); background: var(--wash); }
+.tabs button.active + button { border-left: 1px solid var(--accent); }
+
+/* --- generator forms ----------------------------------------------------------
+   The only form built from a schema rather than written out, so the range input
+   is the one control the rest of the app never needed. */
+input[type="range"] {
+  -webkit-appearance: none; appearance: none;
+  width: 100%; height: 14px; background: transparent; border: 0; padding: 0;
+}
+input[type="range"]:focus { outline: none; box-shadow: none; }
+input[type="range"]::-webkit-slider-runnable-track { height: 1px; background: var(--fg); }
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 8px; height: 13px; margin-top: -6px;
+  background: var(--accent); border: none;
+}
+input[type="range"]:focus::-webkit-slider-thumb { outline: 1px solid var(--accent); outline-offset: 2px; }
+.seed-row { display: grid; grid-template-columns: 1fr auto; gap: .25rem; }
+.gen-form .field, .gen-form .row { margin-top: .5rem; }
+/* A generator's flags are built as a checkbox inside its own label. */
+.gen-form .row { flex-wrap: wrap; }
+.gen-form .row label.sub { display: flex; align-items: center; gap: 6px; }
+.gen-form .row label.sub input { width: auto; flex: none; }
+.gen-form .row .hint { width: 100%; margin-top: 0.25rem; }
+
+/* --- footer --------------------------------------------------------------------- */
+footer {
+  flex: none; border-top: var(--line); padding: 0 16px; min-height: 76px;
+  display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
+}
+.stats { display: flex; gap: 32px; }
+.stat .label {
+  color: var(--dim); font-size: 10px; display: block; margin-bottom: 3px;
+  text-transform: uppercase; letter-spacing: 0.12em;
+}
+.stat .value { font-size: 18px; font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+.actions { display: flex; gap: 0.5rem; }
+.actions button { padding: 11px 14px; }
+.actions #btn-plot { padding: 11px 20px; }
+
+/* --- messages ------------------------------------------------------------------- */
+#toast {
+  /* Clear of the footer, so it never covers the plot statistics. */
+  position: fixed; left: 50%; bottom: 6.5rem; transform: translateX(-50%);
+  border: var(--line); background: var(--bg); padding: 0.75rem 1rem;
+  font-size: 11px; text-transform: uppercase; letter-spacing: 0.12em;
+  max-width: 40rem; display: none; z-index: 40;
+}
+#toast.show { display: block; }
+#toast.error { background: var(--warn); color: var(--on-warn); border-color: var(--warn); }
+
+#modal, .sheet {
+  position: fixed; inset: 0; background: var(--scrim);
+  display: none; align-items: center; justify-content: center; z-index: 30;
+}
+#modal.show, .sheet.show { display: flex; }
+#modal .box, .sheet .box {
+  border: var(--line); background: var(--bg);
+  max-width: 32rem; width: calc(100% - 2rem); max-height: calc(100% - 2rem);
+  display: flex; flex-direction: column; min-height: 0;
+}
+#modal .box { padding: 1.5rem; }
+#modal h3 { margin: 0 0 0.75rem; }
+#modal p { font-size: 12px; line-height: 1.65; text-transform: none; letter-spacing: 0.02em; margin: 0; }
+#modal .acts { display: flex; gap: 0.5rem; margin-top: 1rem; }
+.sheet-head {
+  flex: none; height: 44px; display: flex; align-items: center; gap: 8px;
+  padding: 0 12px; border-bottom: var(--line);
+}
+.sheet-body { padding: 14px; overflow: auto; min-height: 0; }
+
+.warnbox {
+  border: 1px solid var(--warn); color: var(--warn); padding: 0.5rem;
+  font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase;
+  margin-bottom: 0.75rem; line-height: 1.5;
+}
+#project-notes div { margin: 0.15rem 0; }
+
+/* --- while a plot is running -----------------------------------------------------
+   Everything that could move the carriage is locked, and Stop is the only large
+   control on screen. The buttons are disabled by applyEnablement(); this is what
+   makes that visible rather than something to discover by clicking. */
+body[data-mode="plotting"] #machine-dock,
+body[data-mode="plotting"] .panel-head button,
+body[data-mode="plotting"] .actions {
+  opacity: 0.45; pointer-events: none;
+}
+body[data-mode="plotting"] .tree .row { cursor: default; }
+body[data-mode="plotting"] .tree .row:hover { background: none; }
+body[data-mode="plotting"] .tree .row.sel:hover { background: var(--wash); }
+
+/* The pane switcher is a phone thing; the desktop shows all three at once. */
+#panes { display: none; }
+
+/* --- tablet ------------------------------------------------------------------- */
+@media (max-width: 1200px) {
+  main { grid-template-columns: 264px minmax(0, 1fr) 312px; }
+  #topbar { gap: 12px; padding: 0 14px; }
+  /* Fingers, not a mouse: everything that gets pressed grows. */
+  button { padding: 11px 10px; }
+  /* A narrower rail than the desktop's, with the same words in it: the
+     letterspacing is what gives way, not the labels. */
+  .panel-head button, #machine-dock button {
+    padding: 11px 5px; letter-spacing: 0.07em;
+  }
+  .panel-head { height: 48px; }
+  /* Three ways to add, in a rail 36px narrower: the words are what tell them
+     apart, so the plus signs are what go. Only in the rail - the inspector's
+     head is icons and nothing else. */
+  #rail .panel-head button .i { display: none; }
+  /* Which area a piece is fitted to is worth the width here; how it is fitted
+     is in the inspector one tap away. */
+  .tree .row[data-art] .nt { display: none; }
+  #stage-bar { height: 44px; }
+  #stage-bar button { padding: 9px 11px; }
+  .chip { padding: 7px 9px; }
+  .tree .row { padding-top: 13px; padding-bottom: 13px; }
+  .corner .acts button { padding: 9px 0; }
+  .actions button { padding: 15px 16px; }
+  .switch .track { width: 34px; height: 19px; }
+  .switch .track::after { width: 13px; height: 13px; }
+  .align-col { width: 104px; }
+  /* Two of the four statistics are enough when the buttons need the room. */
+  .stats .stat:nth-child(4) { display: none; }
+}
+
+/* --- phone --------------------------------------------------------------------
+   The drawing leads, then one panel at a time: what the plot will look like is
+   the thing worth seeing first, and there is no room to show three columns of
+   controls beside it. */
+@media (max-width: 760px) {
+  /* Two rows: the document and the connection, then the machine's own state. */
+  #topbar { height: auto; flex-wrap: wrap; gap: 8px 10px; padding: 8px 14px; }
+  #topbar h1 { letter-spacing: 0.2em; }
+  #topbar .divider { display: none; }
+  button.linkish { max-width: 8rem; font-size: 13px; }
+  #btn-connect { padding: 11px 8px; }
+  .status-bar { flex-wrap: wrap; gap: 6px; order: 3; width: 100%; }
+  /* Four chips on one line only fit if two of them are down to their icon and
+     its colour, which is what carries the state anyway. */
+  #chip-pen .lbl, #chip-motors .lbl { display: none; }
+  #chip-pen, #chip-motors { padding: 7px; }
+  #modebar { height: auto; padding: 8px 14px; flex-wrap: wrap; }
+  #mode-hint { width: 100%; }
+
+  main {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 272px auto minmax(0, 1fr);
+  }
+  /* Explicit rows rather than DOM order: the drawing is first here and third
+     in the markup, where the desktop's three columns need it. */
+  #stage-col { grid-row: 1; border-bottom: var(--line); }
+  #panes { grid-row: 2; }
+  #rail, #inspector { grid-row: 3; border: none; }
+  #preview-wrap { padding: 10px; }
+
+  #panes {
+    display: grid; grid-template-columns: 1fr 1fr 1fr; flex: none;
+    border-bottom: var(--line);
+  }
+  #panes button { border: none; border-bottom: 2px solid transparent; height: 48px; }
+  #panes button.on { color: var(--accent); background: var(--wash); border-bottom-color: var(--accent); }
+  #panes button:hover:not(:disabled) { background: var(--wash); color: var(--accent); }
+
+  /* Plan, Place and Move are the three things you do at the machine, and each
+     gets the whole screen in turn. */
+  body[data-pane="plan"] #inspector { display: none; }
+  body[data-pane="plan"] #machine-dock { display: none; }
+  body[data-pane="place"] #rail { display: none; }
+  body[data-pane="move"] #rail .panel-head,
+  body[data-pane="move"] #plan-tree { display: none; }
+  body[data-pane="move"] #machine-dock { border-top: none; flex: 1; overflow: auto; }
+  body[data-pane="move"] #inspector { display: none; }
+
+  footer { min-height: 0; padding: 8px 14px 12px; gap: 8px; }
+  .stats { gap: 16px; width: 100%; }
+  .stat .value { font-size: 14px; }
+  .stats .stat:nth-child(4) { display: none; }
+  /* Plot all is the phone's job; plotting one area is desk work. */
+  #btn-plot-area { display: none; }
+  .actions { width: 100%; display: grid; grid-template-columns: 1fr 1.6fr; }
+  .actions button, .actions #btn-plot { padding: 15px 6px; }
+  #toast { bottom: 8rem; left: 1rem; right: 1rem; transform: none; max-width: none; }
+}

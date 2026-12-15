@@ -1,0 +1,288 @@
+/* Studio color themes. Appearance preferences and canvas materials share these tokens. */
+:root, :root[data-theme] {
+  --field: #f3f3ed;
+  --phosphor: #090909;
+  --inverse-dim: #cacac5;
+  --bg: var(--field);
+  --fg: var(--phosphor);
+  --dim: #555550;
+  --panel: var(--field);
+  --control: var(--field);
+  --stage: #e3e3de;
+  --paper: #fff;
+  --ink: #000;
+  --border: #858580;
+  --line: 1px solid var(--border);
+  --ghost: #cecec9;
+  --wash: #dcdcd6;
+  --accent: var(--phosphor);
+  --on-accent: var(--field);
+  --warn: var(--phosphor);
+  --on-warn: var(--field);
+  --scrim: rgb(9 9 9 / 54%);
+}
+
+:root:is([data-theme="dark"], [data-theme^="dark-"]) {
+  --field: #090909;
+  --phosphor: #f3f3ed;
+  --inverse-dim: #464642;
+  --dim: #afafaa;
+  --control: #141414;
+  --stage: var(--field);
+  --border: #636360;
+  --ghost: #363635;
+  --wash: #292929;
+  --scrim: rgb(0 0 0 / 78%);
+}
+
+/* A cool charcoal workspace with slightly raised controls. */
+:root[data-theme="dark"] {
+  --field: #1c1d1f;
+  --stage: #191a1c;
+  --control: #252629;
+  --wash: #2d2e31;
+}
+
+/* Retro palettes share the existing UI and paper/ink colors. */
+:root[data-theme="dark-amber"] {
+  --field: #191108;
+  --phosphor: #ffd492;
+  --inverse-dim: #61421e;
+  --dim: #d5a366;
+  --control: #25190d;
+  --stage: #100c08;
+  --border: #88653c;
+  --ghost: #49321b;
+  --wash: #352412;
+  --accent: #ffb545;
+}
+
+:root[data-theme="dark-commodore"] {
+  --field: #24245e;
+  --phosphor: #e3dcff;
+  --inverse-dim: #474178;
+  --dim: #bbb5ed;
+  --control: #303071;
+  --stage: #161637;
+  --border: #8580bd;
+  --ghost: #514d89;
+  --wash: #39366e;
+  --accent: #b7aaff;
+}
+
+:root[data-theme="handheld"] {
+  --field: #ccd6a0;
+  --phosphor: #233221;
+  --inverse-dim: #acbb87;
+  --dim: #425437;
+  --control: #d8e1b1;
+  --stage: #a7b782;
+  --border: #65764f;
+  --ghost: #acbd8c;
+  --wash: #b9c895;
+  --accent: #354d2c;
+}
+
+/* Mix intermediate surfaces from each palette's background and lettering. */
+:root[data-theme="cobalt-print"],
+:root[data-theme="dark-vector"],
+:root[data-theme="dark-cga"],
+:root[data-theme="dark-vfd"],
+:root[data-theme="dark-ember"],
+:root[data-theme="dark-midnight"],
+:root[data-theme="dark-videotex"],
+:root[data-theme="classic-mac"],
+:root[data-theme="riso"],
+:root[data-theme="blueprint"],
+:root[data-theme="mint"],
+:root[data-theme="sandstone"],
+:root[data-theme="lavender"] {
+  --dim: color-mix(in srgb, var(--phosphor) 85%, var(--field));
+  --inverse-dim: color-mix(in srgb, var(--field) 78%, var(--phosphor));
+  --control: color-mix(in srgb, var(--phosphor) 5%, var(--field));
+  --border: color-mix(in srgb, var(--phosphor) 55%, var(--field));
+  --ghost: color-mix(in srgb, var(--phosphor) 24%, var(--field));
+  --wash: color-mix(in srgb, var(--phosphor) 12%, var(--field));
+}
+
+:root[data-theme="dark-vector"] {
+  --field: #0c1912;
+  --phosphor: #adf5bc;
+  --accent: #6dff8d;
+  --stage: #152e23;
+}
+:root[data-theme="dark-cga"] {
+  --field: #21132d;
+  --phosphor: #88f3ee;
+  --accent: #ff8bcf;
+  --stage: #261a3e;
+}
+:root[data-theme="dark-vfd"] {
+  --field: #082327;
+  --phosphor: #a4ffeb;
+  --accent: #ffc58a;
+  --stage: #102e33;
+}
+:root[data-theme="dark-ember"] {
+  --field: #220d12;
+  --phosphor: #ffcdc2;
+  --accent: #ff8069;
+  --stage: #190a0c;
+}
+:root[data-theme="dark-midnight"] {
+  --field: #19152e;
+  --phosphor: #e8d7ff;
+  --accent: #ffad63;
+  --stage: #100f24;
+}
+:root[data-theme="dark-videotex"] {
+  --field: #0b1636;
+  --phosphor: #fff3bc;
+  --accent: #60e4ff;
+  --stage: #10132a;
+}
+:root[data-theme="classic-mac"] {
+  --field: #deddd7;
+  --phosphor: #242533;
+  --accent: #35348b;
+  --stage: #b8b9c4;
+}
+:root[data-theme="riso"] {
+  --field: #fae8d8;
+  --phosphor: #382956;
+  --accent: #9f2350;
+  --stage: #d9cbcc;
+}
+:root[data-theme="blueprint"] {
+  --field: #cddfe8;
+  --phosphor: #14354d;
+  --accent: #194875;
+  --stage: #acccd6;
+}
+:root[data-theme="mint"] {
+  --field: #d8e9d7;
+  --phosphor: #193d39;
+  --accent: #8d3032;
+  --stage: #b6d6cd;
+}
+:root[data-theme="sandstone"] {
+  --field: #edd4a8;
+  --phosphor: #493524;
+  --accent: #873817;
+  --stage: #d1b692;
+}
+:root[data-theme="lavender"] {
+  --field: #e7dbef;
+  --phosphor: #3b2b49;
+  --accent: #62236b;
+  --stage: #c9badb;
+}
+
+:root[data-theme="dark-aurora"] {
+  --field:#081918; --stage:#061011; --phosphor:#91f8db;
+  --inverse-dim:#194e46; --dim:#68baa9; --control:#0e2523;
+  --border:#367b70; --ghost:#163d37; --wash:#102e29;
+  --accent:#b0ff39; --wire:#d3a4ff;
+}
+:root[data-theme="dark-cinder"] {
+  --field:#210e19; --stage:#140912; --phosphor:#ffacd5;
+  --inverse-dim:#682949; --dim:#d283aa; --control:#301423;
+  --border:#8e496e; --ghost:#492036; --wash:#381629;
+  --accent:#ff9343; --wire:#77dbdd;
+}
+:root[data-theme="dark-blacklight"] {
+  --field:#181029; --stage:#0e091b; --phosphor:#d5b3ff;
+  --inverse-dim:#50396e; --dim:#ae89d1; --control:#231637;
+  --border:#6f5787; --ghost:#372546; --wash:#2c1b40;
+  --accent:#22ffed; --wire:#ff9edd;
+}
+:root[data-theme="dark-afterburn"] {
+  --field:#20180a; --stage:#130e06; --phosphor:#ffdc86;
+  --inverse-dim:#624d21; --dim:#c3a15c; --control:#2d220e;
+  --border:#856c39; --ghost:#44331b; --wash:#352810;
+  --accent:#ff58ae; --wire:#aef5df;
+}
+:root[data-theme="dark-deep-sea"] {
+  --field:#0a182d; --stage:#071021; --phosphor:#94ccff;
+  --inverse-dim:#224966; --dim:#76a3cc; --control:#10243c;
+  --border:#395f87; --ghost:#1b3453; --wash:#142b45;
+  --accent:#ffeb38; --wire:#ff9c83;
+}
+:root[data-theme^="dark-neon-"] {
+  --inverse-dim:color-mix(in srgb,var(--phosphor) 25%,var(--field));
+  --dim:color-mix(in srgb,var(--phosphor) 75%,var(--field));
+  --control:color-mix(in srgb,var(--phosphor) 6%,var(--field));
+  --border:color-mix(in srgb,var(--phosphor) 48%,var(--field));
+  --ghost:color-mix(in srgb,var(--phosphor) 20%,var(--field));
+  --wash:color-mix(in srgb,var(--phosphor) 12%,var(--field));
+}
+:root[data-theme="dark-neon-night-ferry"] {
+  --field:#111c35; --stage:#0a1125; --phosphor:#aac9ff;
+  --accent:#ff783c; --wire:#82ffe3;
+}
+:root[data-theme="dark-neon-ultraviolet"] {
+  --field:#24113a; --stage:#160923; --phosphor:#d9afff;
+  --accent:#ceff38; --wire:#ff9fd2;
+}
+:root[data-theme="dark-neon-blue-hour"] {
+  --field:#102337; --stage:#0a1728; --phosphor:#addffd;
+  --accent:#ff69bd; --wire:#ffe78d;
+}
+:root[data-theme="dark-neon-moon-jelly"] {
+  --field:#211931; --stage:#171122; --phosphor:#e4c8fd;
+  --accent:#69ff9f; --wire:#91caff;
+}
+:root[data-theme="dark-neon-cold-front"] {
+  --field:#182833; --stage:#0d1a23; --phosphor:#b0dfed;
+  --accent:#ff595e; --wire:#e1b5ff;
+}
+:root[data-theme="dark-neon-mangrove"] {
+  --field:#13271a; --stage:#0c190e; --phosphor:#b5e8a3;
+  --accent:#ff83fa; --wire:#89eaff;
+}
+:root[data-theme="dark-neon-patina"] {
+  --field:#112825; --stage:#081b18; --phosphor:#a0e6cb;
+  --accent:#ff9352; --wire:#e2b4ff;
+}
+:root[data-theme="dark-neon-deep-current"] {
+  --field:#0a2930; --stage:#051a20; --phosphor:#98e7ed;
+  --accent:#fff94e; --wire:#ffac9f;
+}
+:root[data-theme="dark-neon-firefly"] {
+  --field:#212810; --stage:#151b09; --phosphor:#d9efa2;
+  --accent:#62cfff; --wire:#ffcb83;
+}
+:root[data-theme="dark-neon-malachite"] {
+  --field:#0d291c; --stage:#061c12; --phosphor:#8ae9b1;
+  --accent:#ff697d; --wire:#ebf68a;
+}
+:root[data-theme="dark-neon-cherry-cola"] {
+  --field:#31131c; --stage:#200b11; --phosphor:#ffb0bb;
+  --accent:#45ffe2; --wire:#ffe89a;
+}
+:root[data-theme="dark-neon-copperline"] {
+  --field:#302011; --stage:#211408; --phosphor:#f4c99a;
+  --accent:#68abff; --wire:#b9ffaf;
+}
+:root[data-theme="dark-neon-blood-orange"] {
+  --field:#31190f; --stage:#200f08; --phosphor:#ffb78c;
+  --accent:#ce83ff; --wire:#a2fff2;
+}
+:root[data-theme="dark-neon-saffron"] {
+  --field:#2a230c; --stage:#1c1707; --phosphor:#f7df92;
+  --accent:#60ff88; --wire:#ff97ce;
+}
+:root[data-theme="dark-neon-mulberry"] {
+  --field:#2e142a; --stage:#1e0c1d; --phosphor:#f0b1de;
+  --accent:#ffe64f; --wire:#89dcff;
+}
+:root[data-theme="cobalt-print"] {
+  --field:#fcf0d8; --stage:#e9dcc2; --phosphor:#282f48;
+  --accent:#2444a0; --wire:#a23525;
+}
+
+:root:is([data-theme^="dark-neon-"],[data-theme="dark-aurora"],[data-theme="dark-cinder"],[data-theme="dark-blacklight"],[data-theme="dark-afterburn"],[data-theme="dark-deep-sea"],[data-theme="cobalt-print"]) {
+  & #vg-wires path {stroke:var(--wire);opacity:1}
+  & .vg-card[data-selected=true] {outline-color:var(--accent)}
+  & #canvas-names button[aria-pressed=true] {background:var(--accent);color:var(--on-accent)}
+}

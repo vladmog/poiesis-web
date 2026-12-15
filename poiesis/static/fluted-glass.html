@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fluted glass · Poiesis</title>
+<style>
+*{box-sizing:border-box} body{color:#e5dcd0;background:#1d1b19;margin:0;font:15px system-ui,sans-serif}
+main{max-width:1000px;margin:auto;padding:clamp(16px,4vw,48px)} h1{font:normal 2.1rem Georgia,serif;margin:0 0 16px}
+canvas{display:block;width:100%;height:auto;background:#a3967b} section{display:flex;align-items:center;flex-wrap:wrap;gap:12px 22px;padding:16px 0} input{accent-color:#dcb277}
+button{background:#39342d;border:1px solid #62594c;color:inherit;border-radius:4px;padding:6px 12px} label{display:flex;align-items:center;gap:8px}
+</style><main><h1>Fluted glass</h1><canvas id="view" width="900" height="550" aria-label="Glass over a moving ceramic and ice scene"></canvas>
+<section><label>X subdivisions <input id="cols" type="number" min="1" max="100" value="12"></label>
+<label>Y subdivisions <input id="rows" type="number" min="1" max="100" value="8"></label>
+<label>Glass gap <input id="gap" type="range" min="0" max="36" step=".25" value="12"><output id="distance">12 mm</output></label>
+<label><input id="glass" type="checkbox" checked>Glass</label><button id="pause">Pause</button>
+<label>Source <input id="file" type="file" accept="image/*,video/*"></label><button id="reset" hidden>Ceramic scene</button></section>
+<p role="status" id="status"></p></main><script type="module">
+import {createFlutedGlass} from './js/fluted-glass.js';
+const $=id=>document.getElementById(id), view=$('view');
+const source=document.createElement('canvas');source.width=900;source.height=550;
+const c=source.getContext('2d'), grain=document.createElement('canvas');
+grain.width=grain.height=180;
+const g=grain.getContext('2d'), noise=g.createImageData(180,180);
+let seed=12345;
+for(let i=0;i<noise.data.length;i+=4){
+  seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+  noise.data.fill(seed>>>24,i,i+3);noise.data[i+3]=28;
+}
+g.putImageData(noise,0,0);
+const texture=c.createPattern(grain,'repeat');
+function gradient(x,y,x1,y1,...colors){
+  const paint=c.createLinearGradient(x,y,x1,y1);
+  colors.forEach((color,i)=>paint.addColorStop(i/(colors.length-1),color));return paint;
+}
+function scene(t){
+  c.fillStyle=gradient(0,0,900,550,'#d0bc9c','#bba383','#8b765e');c.fillRect(0,0,900,550);
+  c.fillStyle=gradient(0,389,0,550,'#84705b','#b39876','#ab947a');c.fillRect(0,389,900,170);
+  c.save();c.filter='blur(14px)';c.fillStyle='#705d48';c.beginPath();c.ellipse(405,465,135,14,0,0,7);c.fill();c.restore();
+  // Hand-thrown ceramic body and lip rotate together. The stream starts at the lip.
+  c.save();c.translate(560,155);c.rotate(-1.15+.026*Math.sin(t));
+  c.fillStyle=gradient(-83,0,73,0,'#ada08e','#e7dfcd','#f6eedc','#c3b9a9');
+  c.beginPath();c.moveTo(-24,-184);c.lineTo(24,-184);c.lineTo(25,-115);
+  c.bezierCurveTo(28,-88,82,-81,80,-20);c.lineTo(74,115);
+  c.bezierCurveTo(72,137,-65,139,-72,115);c.lineTo(-80,-16);
+  c.bezierCurveTo(-84,-83,-28,-88,-25,-118);c.closePath();c.fill();
+  c.fillStyle='#d3c8b5';c.beginPath();c.ellipse(0,-184,28,7,0,0,7);c.fill();
+  c.fillStyle='#5e5142';c.beginPath();c.ellipse(0,-185,21,3.5,0,0,7);c.fill();
+  const lip=c.getTransform().transformPoint({x:-16,y:-184});c.restore();
+  c.fillStyle='#cba96b';c.beginPath();c.moveTo(lip.x,lip.y);
+  c.bezierCurveTo(lip.x-26,lip.y+10,lip.x-42,140,lip.x-53,369);
+  c.lineTo(lip.x-48+2*Math.sin(t*7),369);c.quadraticCurveTo(lip.x-34,125,lip.x+7,lip.y+3);c.fill();
+  // Clear tumbler with amber liquid; its silhouette is visible through the flutes.
+  c.fillStyle='rgba(231,222,199,.21)';c.strokeStyle='#ddcdb2';c.lineWidth=3;
+  c.beginPath();c.moveTo(240,263);c.lineTo(259,441);c.bezierCurveTo(263,459,397,459,401,441);
+  c.lineTo(420,263);c.closePath();c.fill();c.stroke();
+  c.fillStyle=gradient(0,330,0,450,'#c7a15f','#ab773f','#976836');c.beginPath();
+  c.moveTo(248,330);c.quadraticCurveTo(335,336+4*Math.sin(3*t),412,330);c.lineTo(398,440);
+  c.bezierCurveTo(390,452,272,454,261,440);c.closePath();c.fill();
+  for(let i=0;i<3;i++){
+    const phase=(t*.24+i/3)%1;const fall=Math.min(1,phase/.72);
+    c.save();c.translate(293+i*24+20*Math.sin(i+phase*4),25+321*fall*fall+3*Math.sin(t*3+i));
+    c.rotate(i+.9*phase);c.globalAlpha=Math.min(1,phase*16,(1-phase)*10);
+    c.fillStyle=gradient(-16,-16,16,16,'#f2e8cc','#b3aa95','#e1d9c3');
+    c.strokeStyle='#e7dfca';c.lineWidth=2;c.beginPath();c.roundRect(-17,-16,34,32,5);c.fill();c.stroke();
+    c.strokeStyle='#b6a78b';c.beginPath();c.moveTo(-12,-10);c.lineTo(8,-7);c.lineTo(12,12);c.stroke();c.restore();
+  }
+  c.strokeStyle='#e2d2b9';c.beginPath();c.ellipse(330,262,90,6,0,0,7);c.stroke();
+  c.fillStyle=texture;c.fillRect(0,0,900,550);
+}
+let media=null,url=null,paused=false,time=0,last=0,frame=0,renderer;
+function paint(now){
+  if(!renderer)return;
+  if(last && !paused) time+=(now-last)/1000;last=now;
+  if(!media)scene(time);
+  else if(media instanceof HTMLImageElement ? media.naturalWidth>0 : media.readyState>=2){
+    const w=media.videoWidth||media.naturalWidth,h=media.videoHeight||media.naturalHeight;
+    const s=Math.min(source.width/w,source.height/h);
+    c.clearRect(0,0,900,550);c.drawImage(media,(900-w*s)/2,(550-h*s)/2,w*s,h*s);
+  }
+  renderer.draw(source,{widthMM:135,subdivisions_x:Number($('cols').value),subdivisions_y:Number($('rows').value),gap_mm:Number($('gap').value),ior:$('glass').checked?1.52:1});
+}
+function refresh(){cancelAnimationFrame(frame);last=0;function tick(now){paint(now);if(!paused && !(media instanceof HTMLImageElement))frame=requestAnimationFrame(tick);}frame=requestAnimationFrame(tick);}
+function clearMedia(){if(media instanceof HTMLVideoElement){media.pause();media.removeAttribute('src');media.load();}media=null;if(url)URL.revokeObjectURL(url);url=null;}
+$('file').onchange=async()=>{
+  const f=$('file').files[0];if(!f)return;
+  clearMedia();const requested=url=URL.createObjectURL(f);
+  try{
+    if(f.type.startsWith('video/')){media=document.createElement('video');media.loop=media.muted=media.playsInline=true;media.src=url;await media.play();if(paused)media.pause();}
+    else{media=new Image();media.src=url;await media.decode();}
+    if(url!==requested)return;
+    $('reset').hidden=false;$('status').textContent='';refresh();
+  }catch{if(url===requested){clearMedia();$('status').textContent='Could not open that file.';refresh();}}
+};
+$('reset').onclick=()=>{clearMedia();$('reset').hidden=true;$('file').value='';refresh();};
+$('gap').oninput=()=>{$('distance').textContent=$('gap').value+' mm';refresh();};
+for(const id of ['rows','cols']){
+  $(id).onchange=()=>{ $(id).value=Math.max(1,Math.min(100,Math.round($(id).valueAsNumber||1))); refresh(); };
+}
+$('glass').onchange=refresh;
+$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Play':'Pause';if(media instanceof HTMLVideoElement){if(paused)media.pause();else media.play();}refresh();};
+try{renderer=createFlutedGlass(view);refresh();}catch(error){$('status').textContent=error.message;}
+</script></html>

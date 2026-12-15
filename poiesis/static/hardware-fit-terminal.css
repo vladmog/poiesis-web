@@ -1,0 +1,472 @@
+/* Hardware fit terminal · character-cell type, ruled groups and an unboxed command strip.
+   Palettes supply the surface, lettering and signal colors independently. */
+:root, :root[data-theme] {
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: var(--mono);
+  --terminal-rule: color-mix(in srgb, var(--border) 68%, var(--field));
+  --terminal-heading: color-mix(in srgb, var(--accent) 60%, var(--fg));
+  --terminal-value: color-mix(in srgb, var(--wire, var(--accent)) 55%, var(--fg));
+  --terminal-row: color-mix(in srgb, var(--accent) 12%, var(--field));
+  --canvas-card: color-mix(in srgb, var(--fg) 9%, var(--field));
+  --canvas-card-edge: color-mix(in srgb, var(--fg) 76%, var(--field));
+  --canvas-card-title: color-mix(in srgb, var(--accent) 25%, var(--fg));
+  --canvas-card-header: color-mix(in srgb, var(--accent) 13%, var(--field));
+  --terminal-form: color-mix(in srgb, var(--control) 75%, var(--field));
+}
+:root {
+  --terminal-row-height: 24px;
+  --terminal-tool: 28px;
+  --terminal-bar: calc(var(--terminal-tool) + 6px);
+  --terminal-section-gap: 12px;
+  --field-spacing: 4px;
+  --label-gap: 2px;
+  --menu-control-height: 24px;
+  --menu-slider-height: 22px;
+}
+@media (pointer: coarse) {
+  :root {
+    --terminal-row-height: 32px;
+    --terminal-tool: 36px;
+    --field-spacing: 5px;
+    --menu-control-height: 32px;
+    --menu-slider-height: 30px;
+  }
+}
+body, button, input, select, option, optgroup, textarea, pre, code, kbd, samp {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+body { font-size: 13px; line-height: 1.35; }
+button, input, select, textarea, summary, .button-link { border-radius: 0; }
+h1, h2, h3, .eyebrow, .sub, .fl, .stat .label { letter-spacing: normal; }
+button, input, select, textarea { accent-color: var(--accent); }
+:is(button,input,textarea,select,a,summary,.tree .row):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.tree .row:focus-visible { outline-offset: -2px; }
+#btn-objects:focus-visible { outline: none; }
+#btn-objects:focus-visible .i { stroke-width: 2.2; }
+#insp-body button, .sheet-body :is(button,.button-link), .contents-action-buttons button { white-space: normal; }
+#area-custom > .grid2 { grid-template-columns: minmax(0, 1fr); }
+#area-units { padding-inline: 6px 22px; }
+
+/* Legends interrupt the rule with the same surface as the surrounding panel. */
+.terminal-frame {
+  min-inline-size: 0;
+  margin: 0;
+  border: 1px solid var(--terminal-rule);
+  padding: 4px 8px 8px;
+}
+.terminal-frame > legend {
+  max-width: 100%;
+  padding-inline: .5ch;
+  color: var(--terminal-heading);
+  font: 500 13px/1.3 var(--mono);
+}
+#rail > #btn-project { font-size: 13px; font-weight: 500; color: var(--terminal-heading); }
+#rail .panel-head { border: 0; background: transparent; padding-inline: 9px; }
+#rail .panel-head button { flex: none; border-color: transparent; background: transparent; }
+#rail .panel-head button:hover:enabled { background: var(--wash); }
+#rail .tree { scrollbar-width: thin; overscroll-behavior: contain; }
+#plan-tree {
+  container: contents / inline-size;
+  --row-height: var(--terminal-row-height);
+  --action-width: var(--terminal-row-height);
+}
+#plan-tree .row { height: auto; }
+/* With Contents and the inspector open together, reserve room to tap the
+   item's name even at the third level, clear of the visibility button. */
+@container contents (max-width: 232px) {
+  #plan-tree .row { --indent: .9ch; --disclosure-width: 2ch; }
+}
+#plan-tree .row + .paper-row { margin-block-start: .5em; }
+#plan-tree .row-copy {
+  container: tree-label / inline-size;
+  grid-template-columns: fit-content(73%) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0 1ch;
+}
+#plan-tree .nt { text-align: end; }
+#plan-tree .row :is(.caret,.contents-handle,button[data-toggle-art]) {
+  min-width: 0;
+  min-height: var(--row-height);
+  padding: 0;
+}
+/* Indentation and panel resizing can both leave too little space for two columns. */
+@container tree-label (max-width: 145px) {
+  #plan-tree .row-copy > :is(.nm,.nt) { grid-column: 1 / -1; text-align: start; }
+}
+.tree .row, .tree .row :is(.nm,.nt) { font-family: var(--mono); }
+.tree .row:is(.paper-row,.group) { border-block: 0; background: var(--field); }
+.tree .row.sel, .tree .row.sel:hover {
+  background: var(--terminal-row);
+  border-left-color: transparent;
+  box-shadow: none;
+}
+.tree .row.sel :is(.nm,.i:not(.bad)) { color: var(--fg); }
+.tree .row .nt:not(.bad) { color: var(--dim); }
+.tree .row .nt.bad, .warnbox { text-decoration: underline dotted; text-underline-offset: 2px; }
+.rail-bottom { gap: 1ch; padding: 6px 9px; font-size: 11px; border-color: var(--terminal-rule); }
+.rail-bottom .status-dot { display: none; }
+.rail-bottom .mono {
+  padding: 0 .5ch;
+  color: var(--on-accent);
+  background: var(--accent);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+/* Keep the drawing unobstructed. The active palette carries the readouts and commands. */
+.shortcut { display: none; }
+.shortcut kbd { font: inherit; }
+/* Original Pixel OLED lettering for the canvas commands, labels and angle readouts. */
+@font-face {
+  font-family: Silkscreen;
+  src: url("fonts/Silkscreen-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+:is(#stage-bar,#tree-toggle-dock,.canvas-caption,#canvas-names,#view-angle,#view-angle-picker),
+#preview :is(.plotter-label,.area-label,.rotation-angle,text.crop-handle) {
+  --mono: Silkscreen, ui-monospace, monospace;
+}
+#view-angle, #view-angle-picker output { font-family: var(--mono); }
+:is(#stage-bar,#tree-toggle-dock,.canvas-caption) {
+  font-family: var(--mono);
+  line-height: normal;
+}
+:is(#stage-bar,#tree-toggle-dock,.canvas-caption) button { font-family: var(--mono); }
+.canvas-caption, .canvas-caption .stat .label { font-size: 11px; }
+.canvas-caption { padding-block: 5px; }
+.canvas-caption .value { font-size: 12px; font-weight: 400; letter-spacing: 0; }
+@media (max-width: 760px) { .canvas-caption { padding-block: 4px; } }
+@media (min-width: 560px) and (max-width: 600px) and (max-height: 550px) {
+  #stage-bar { gap: 2px; padding-inline: 4px; }
+  #view-options > summary { padding-inline: 6px; }
+}
+#plot-pct, .readout dd, .pg-controls output {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  color: var(--terminal-value);
+}
+.readout dd { text-align: end; }
+#vg-safe-frame > header { height: var(--terminal-bar); }
+#visual-graph header :is(#vg-close,#vg-add,#vg-undo,#vg-redo,#vg-fit,#vg-expand),
+#rail #btn-contents-add, #visual-graph footer > button, #vg-picker-close,
+#canvas-item-actions button, .selection-actions button, #visual-graph .selection-actions button {
+  width: var(--terminal-tool);
+  min-width: 0;
+  height: var(--terminal-tool);
+  min-height: var(--terminal-tool);
+  padding: 0;
+}
+#vg-add .canvas-add-icon { width: 100%; height: 100%; }
+@media (pointer: coarse) and (orientation: landscape) {
+  body:is([data-graph-layout=split],[data-graph-layout=full]) #visual-graph footer { min-height: var(--terminal-tool); }
+}
+#visual-graph header #vg-fit { color: var(--terminal-heading); font-size: 12px; }
+body[data-workspace="plot"] #btn-review-plot,
+#view-options .on, .editor-tabs button.on,
+#canvas-transform-bar #btn-resize-ratio[aria-pressed="true"] {
+  background: var(--accent); color: var(--on-accent); border-color: var(--accent);
+}
+#view-options summary, #editor-actions > summary, #canvas-resizer span { border-radius: 0; }
+#editor-actions > div, #view-options > div, .contents-drag-label, #canvas-transform-bar button { box-shadow: none; }
+
+#insp-head, .sheet-head { background: var(--terminal-form); border-bottom-color: var(--terminal-rule); }
+#rail .panel-head, body[data-workspace=compose] #insp-head, .sheet .sheet-head {
+  height: auto;
+  min-height: var(--terminal-bar);
+  padding-block: 2px;
+}
+#rail .panel-head button, body[data-workspace=compose] #insp-head :is(button.ico,#editor-actions > summary),
+body[data-workspace=compose] #insp-head .panel-view-actions > button, .sheet .sheet-head > button {
+  height: var(--terminal-tool);
+  min-height: var(--terminal-tool);
+  min-width: var(--terminal-tool);
+  padding-block: 0;
+}
+body[data-workspace=compose] #insp-head :is(button.ico,#editor-actions > summary) { width: var(--terminal-tool); }
+#editor-actions > div { top: calc(100% + 2px); }
+#insp-head .insp-title, .sheet .sheet-head h3, #modal h3, .program-info h3 {
+  color: var(--terminal-heading);
+  font: 600 14px/1.35 var(--mono);
+  letter-spacing: 0;
+}
+.sheet .box, #modal .box, dialog, .program-card, #visual-graph #vg-picker {
+  border-radius: 0;
+  box-shadow: none;
+}
+.sheet .box, #modal .box {
+  border: 1px solid var(--border);
+  background-color: var(--terminal-form);
+}
+.sheet, #modal { background-color: color-mix(in srgb, var(--scrim) 78%, transparent); }
+#sheet-settings, #sheet-project { align-items: center; }
+#sheet-settings .box { width: min(54ch, calc(100% - 16px)); }
+#sheet-project .box { width: min(48ch, calc(100% - 16px)); }
+#sheet-settings .sheet-head, #sheet-project .sheet-head { padding-inline: 12px; }
+#sheet-settings .sheet-body, #sheet-project .sheet-body { padding: 8px 12px 12px; }
+#settings-version { font-size: 11px; color: var(--dim); }
+/* A single label/value register keeps the same reading order across devices. */
+#sheet-settings { --settings-row: 21px; }
+@media (pointer: coarse) { #sheet-settings { --settings-row: 25px; } }
+#sheet-settings .box { background: var(--field); }
+#sheet-settings .sheet-head { background: transparent; }
+#sheet-settings .sheet-head [data-close] { border: 0; background: transparent; }
+.settings-section { padding: 2px 0 0; border: 0; border-top: 1px solid var(--terminal-rule); }
+.settings-section legend { padding: 0 1ch 0 0; }
+.settings-section + .settings-section, .settings-advanced { margin-top: var(--terminal-section-gap); }
+.settings-fields, .settings-fields > .grid2 { display: grid; grid-template-columns: minmax(0,1fr); gap: 2px; }
+#sheet-settings .settings-fields .field {
+  display: grid;
+  grid-template-columns: minmax(0,.9fr) minmax(0,1.1fr);
+  align-items: center;
+  gap: 1ch;
+  margin: 0;
+}
+.settings-fields label { margin: 0; color: var(--dim); font: 12px/1.3 var(--mono); }
+#sheet-settings .settings-fields :is(select,input) {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: var(--settings-row);
+  height: var(--settings-row);
+  justify-self: end;
+  padding-block: 0;
+  font: 12px/1.25 var(--mono);
+  background-color: transparent;
+}
+#sheet-settings .settings-fields select { width: 100%; padding-inline: .5ch 19px; }
+#sheet-settings .settings-fields input { width: 10ch; }
+#sheet-settings .settings-fields :is(input,select):is(:hover,:focus) { background-color: var(--wash); }
+#sheet-settings .settings-advanced > summary {
+  min-height: var(--settings-row);
+  padding: 2px 0;
+  color: var(--terminal-heading);
+  font: 12px/1.3 var(--mono);
+  text-transform: none;
+}
+:is(.sheet-body,#insp-body,#modal) :is(select,textarea,input:is([type=number],[type=text],[type=search])) {
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background-color: var(--wash);
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+#sheet-settings input[type=number] { text-align: end; color: var(--terminal-value); }
+
+/* The inspector is a property sheet. Use the pane width, including when resized
+   independently of the window, to decide which values can share a baseline. */
+#inspector {
+  --inspector-row: 22px;
+  --inspector-picker: 19px;
+  --inspector-gap: 3px;
+}
+@media (pointer: coarse) {
+  #inspector { --inspector-row: 28px; --inspector-picker: 24px; }
+}
+#insp-body {
+  container: inspector / inline-size;
+  --menu-control-height: var(--inspector-row);
+  --menu-slider-height: var(--inspector-row);
+  --field-spacing: var(--inspector-gap);
+  padding: 5px 10px 10px;
+}
+/* Keep short choices compact while allowing long project names to use the column. */
+#inspector #insp-body select:not([multiple]):not([size]) {
+  box-sizing: border-box;
+  width: auto;
+  max-width: 100%;
+  justify-self: start;
+  align-self: start;
+  min-height: var(--inspector-picker);
+  height: var(--inspector-picker);
+  padding: 0 18px 0 .5ch;
+  background-position: right 8px center, right 4px center;
+  font: 12px/1.2 var(--mono);
+}
+#insp-body select option { font: 12px/1.25 var(--mono); }
+@supports (appearance: base-select) {
+  #insp-body select:not([multiple]):not([size]),
+  #insp-body select:not([multiple]):not([size])::picker(select) { appearance: base-select; }
+  #insp-body select::picker-icon { display: none; }
+  #insp-body select::picker(select) {
+    padding: 2px;
+    max-height: min(20rem, 50dvh);
+    overflow-y: auto;
+    background: var(--field);
+    color: var(--fg);
+    border: 1px solid var(--terminal-rule);
+  }
+  #insp-body select option {
+    min-height: var(--inspector-picker);
+    padding: 1px .6ch;
+    gap: .5ch;
+  }
+  #insp-body select option:is(:checked,:focus-visible,:hover) { background: var(--terminal-row); }
+}
+#insp-body details:not(details details) {
+  --section-inset: 0px;
+  border: 0;
+  border-top: 1px solid var(--terminal-rule);
+  margin-block: 0;
+}
+#insp-body details:not(details details) > summary {
+  gap: .8ch;
+  min-height: var(--inspector-picker);
+  padding: 1px;
+  background: transparent;
+  color: var(--terminal-heading);
+  font: 500 12px/1.3 var(--mono);
+}
+#insp-body details:not(details details) > summary::before {
+  width: 5px;
+  height: 5px;
+  border-width: 0 1px 1px 0;
+}
+#insp-body details:not(details details) > summary:hover { background: var(--wash); }
+#insp-body details:not(details details)[open] { padding-bottom: var(--terminal-section-gap); }
+#insp-body details:not(details details)[open] > summary { margin-bottom: var(--inspector-gap); border: 0; }
+#editor-actions > div { padding: 3px; gap: 0; }
+body[data-workspace=compose] #insp-head #editor-actions button {
+  height: auto;
+  min-height: var(--inspector-row);
+  padding: 2px 1ch;
+  text-align: start;
+  border: 0;
+  background: transparent;
+}
+body[data-workspace=compose] #insp-head #editor-actions button:hover:enabled { background: var(--wash); }
+#insp-body :is(.field > label,label.field,.fl,.photo-knob label,.effect-fields label,.canvas-angle) {
+  color: var(--dim);
+  font-size: 12px;
+  line-height: 1.3;
+}
+#insp-body :is(.field,.photo-knob,.effect-fields) :is(input[type=number],output),
+#insp-body .canvas-angle output { color: var(--terminal-value); text-align: end; }
+#insp-body :is(#area-measure,#art-placement) .block {
+  border-color: var(--terminal-rule);
+  margin-block-start: var(--terminal-section-gap);
+  padding-block-start: 5px;
+}
+#inspector #area-editor-tabs { gap: 0; margin-block: var(--inspector-gap) 8px; }
+#insp-body :is(#area-editor-tabs,#area-shape,#fit-mode) button {
+  border: 0;
+  border-bottom: 1px solid var(--terminal-rule);
+  background: transparent;
+  color: var(--dim);
+  padding-inline: .5ch;
+}
+#insp-body :is(#area-editor-tabs,#area-shape,#fit-mode) button.on {
+  color: var(--fg);
+  background: var(--terminal-row);
+  border-bottom-color: var(--accent);
+}
+#insp-body :is(#area-editor-tabs,#area-shape,#fit-mode) button:hover:enabled { background: var(--wash); }
+#fit-mode { grid-template-columns: repeat(3,minmax(0,1fr)); }
+#insp-body .align-col { width: calc(3 * var(--inspector-row) + 2px); }
+#insp-body .align-grid { gap: 1px; }
+#insp-body .align-grid button { padding: 3px; border-color: var(--terminal-rule); }
+#insp-body .switch { margin-block-start: 5px; min-height: var(--inspector-row); }
+#insp-body .switch .lbl { font-size: 12px; }
+#insp-body #text-input { height: calc(3lh + 6px); line-height: 1.3; }
+#insp-body #text-file { min-height: var(--inspector-row); }
+#insp-body #text-file::file-selector-button { padding: 2px .7ch; font: inherit; letter-spacing: normal; text-transform: none; }
+#insp-body .readout { padding: 2px 0; gap: 3px 1ch; }
+#insp-body :is(#area-editor,#art-editor,#variables-editor) .wide:not(.solid,.danger) { width: auto; max-width: 100%; }
+#insp-body :is(#btn-paper-origin,#area-variables) { margin-block: var(--inspector-gap); }
+
+@container inspector (min-width: 200px) {
+  #insp-body :is(#paper-setup,#area-custom > .grid2,#photo-style,#photo-placement,#position-section,#text-fields) > .field:has(> label[for]),
+  #insp-body :is(#text-fields,#block-fields) > .grid2 > .field {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: center;
+    column-gap: 1ch;
+  }
+  #insp-body :is(#text-fields,#block-fields) > .grid2 { grid-template-columns: minmax(0,1fr); }
+  #insp-body .field > :is(.script-origin,[data-variable-field]) { grid-column: 1 / -1; }
+  #insp-body .photo-knob {
+    grid-template-columns: minmax(7ch, 2fr) minmax(5ch, 2fr) minmax(6ch,auto);
+    column-gap: .7ch;
+  }
+  #insp-body .photo-knob input { grid-area: 1 / 2; }
+  #insp-body .photo-knob output { grid-area: 1 / 3; }
+  #insp-body .photo-knob [data-variable-field] { grid-column: 1 / -1; }
+}
+@container inspector (min-width: 280px) {
+  #area-rect-fields .field { display: grid; grid-template-columns: minmax(0,1fr) minmax(8ch,1fr); align-items: center; gap: .5ch; }
+  #gen-fields .parameter-range { grid-template-columns: minmax(0,1fr) minmax(6ch,1fr) minmax(8ch,auto); }
+  #gen-fields .parameter-range > label { grid-area: 1 / 1; }
+  #gen-fields .parameter-range > input[type=range] { grid-area: 1 / 2; }
+  #gen-fields .parameter-range > input[type=number] { grid-area: 1 / 3; width: 9ch; }
+}
+.sheet .tabs {
+  flex-wrap: wrap;
+  gap: 2px;
+  border-bottom: 1px solid var(--terminal-rule);
+}
+.sheet .tabs button { border: 0; background: transparent; color: var(--dim); }
+.sheet .tabs button.active { background: var(--terminal-row); color: var(--fg); box-shadow: inset 0 -2px var(--accent); }
+.program-card { background: var(--terminal-form); border-color: var(--terminal-rule); }
+.program-meta, .sub { letter-spacing: normal; }
+.program-meta { font-size: 11px; }
+.program-card h3 { margin-block: 6px; }
+button.danger.solid { color: var(--on-warn); }
+
+/* Keep grip and port hit areas intact; the title sits in the card's top rule. */
+#vg-safe-frame > header strong { color: var(--terminal-heading); font-size: 13px; font-weight: 500; text-shadow: none; }
+.vg-group { border-color: var(--canvas-card-edge); }
+.vg-group [data-group-grip] { background: var(--canvas-card-header); color: var(--fg); border-color: var(--canvas-card-edge); }
+#vg-wires path { stroke: var(--wire, var(--fg)); stroke-width: 2; opacity: 1; }
+.vg-card {
+  border-color: var(--canvas-card-edge);
+  background: var(--canvas-card);
+  padding: 0 6px 6px;
+  gap: 3px;
+}
+.vg-card [data-grip] {
+  justify-self: start;
+  min-width: 0;
+  max-width: 100%;
+  margin-top: -.7em;
+  padding-inline: .5ch;
+  background: var(--canvas-card);
+  color: var(--canvas-card-title);
+  font: 600 13px/1.3 var(--mono);
+}
+.vg-card:focus-within, .vg-card[data-selected=true] { border-color: var(--accent); }
+.vg-card .vg-ports button {
+  text-align: start;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font: 12px/1.3 var(--mono);
+}
+.vg-card .vg-ports [data-out] { color: var(--terminal-heading); text-align: end; }
+.vg-card .vg-ports button:hover:enabled, .vg-card [data-grip]:hover:enabled { background: var(--wash); }
+.vg-card [data-in][aria-pressed=true], .vg-card [data-out][aria-pressed=true] { background: var(--terminal-row); }
+#vg-picker { background: var(--terminal-form); }
+#visual-graph .vg-card :is(button,input[type=number],select) { min-height: var(--menu-control-height); padding-block: 2px; }
+#vg-results :is(button,summary) { min-height: var(--menu-control-height); padding-block: 3px; }
+#vg-results summary { font-weight: 500; color: var(--terminal-heading); }
+#vg-results details + details, .vg-search-row { border-color: var(--terminal-rule); }
+#vg-results :is(summary,button):focus-visible { background: var(--terminal-row); }
+#vg-status { font-family: var(--mono); }
+.parameter-panel { border-color: var(--canvas-card-edge); background: var(--canvas-card); }
+.parameter-panel header { border-color: var(--canvas-card-edge); background: var(--canvas-card-header); }
+.parameter-panel .pg-pad { border-color: var(--canvas-card-edge); }
+.parameter-panel .pg-move { color: var(--canvas-card-title); font-weight: 600; background: transparent; }
+.pg-controls .field { color: var(--fg); }
+.pg-controls output { display: block; text-align: end; }
+
+@media (hover: hover) and (pointer: fine) {
+  .shortcut { display: inline; color: var(--dim); font: 11px var(--mono); margin-inline-end: .55ch; }
+  #sheet-settings .sheet-head [data-close] { width: auto; }
+  #sheet-settings .sheet-head [data-close] svg { display: none; }
+}
+@media (max-width: 520px) {
+  #sheet-settings .sheet-body { padding-inline: 8px; }
+}

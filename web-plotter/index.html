@@ -1,0 +1,10 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Poiesis · Browser Plotter</title><link rel="stylesheet" href="style.css"></head>
+<body><main><header><h1>Poiesis</h1><span>Browser plotter</span></header>
+<div class="work"><section><h2>Drawing</h2><p>Draw on the paper, or try the 25.4 mm square and curve.</p>
+<svg id="sheet" viewBox="0 0 55 42" aria-label="Drawing surface, 55 by 42 millimetres"><g id="ink"></g><g id="trace"></g><circle id="tip" r=".6" cx="0" cy="0" hidden/></svg>
+<div class="row"><button id="example">Load example</button><button id="clear">Clear drawing</button></div></section>
+<section><h2>Plot</h2><p>For a standard belt-driven AxiDraw with its stock pen servo. Park the carriage at its home corner and put paper under the 55 × 42 mm drawing area.</p>
+<button id="connect">Connect AxiDraw</button><p id="device">Disconnected</p>
+<div class="row"><button id="preview">Simulate</button><button id="start" disabled>Plot drawing</button></div>
+<div class="row"><button id="pause" disabled>Pause</button><button id="stop" disabled>Stop</button></div>
+<p id="status" role="status">Ready.</p></section></div></main><script type="module" src="app.mjs"></script></body></html>

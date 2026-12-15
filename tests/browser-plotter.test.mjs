@@ -1,0 +1,101 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {plot} from '../web-plotter/motion.mjs';
+import {EbbPort} from '../web-plotter/serial.mjs';
+test('one inch square uses 2032 steps per axis, lifts and returns to origin',async()=>{
+  const vertices=[[0,0],[25.4,0],[25.4,25.4],[0,25.4],[0,0]];
+  let a=0,b=0; const corners=[]; const commands=[];
+  await plot([vertices],{command:async c=>{
+    commands.push(c);
+    if(c.startsWith('SM,')){
+      const [,ms,da,db]=c.split(',').map(Number);
+      assert.ok(ms<=81); a+=da;b+=db;
+    }
+  }},{},(x,y,down)=>{
+    if(down && vertices.some(([vx,vy])=>Math.hypot(vx-x,vy-y)<0.00001)) corners.push([a,b]);
+  },async()=>{});
+  assert.equal(commands.at(-1),'EM,0,0');
+  assert.deepEqual(corners,[[2032,2032],[4064,0],[2032,-2032],[0,0]]);
+  assert.deepEqual(commands.filter(c=>c.startsWith('SP,')),['SP,1,130','SP,0,146','SP,1,130']);
+});
+test('controller button stops further motion',async()=>{
+  const commands=[];
+  await assert.rejects(plot([[[1,1],[2,2]]],{command:async c=>commands.push(c),buttonPressed:async()=>true},{},()=>{},async()=>{}),/Stopped/);
+  assert.ok(commands.every(c=>!c.startsWith('SM,')));
+});
+test('serial framing waits for both data and acknowledgement',async()=>{
+  let input;
+  const decoder=new TextDecoder(),enc=new TextEncoder();
+  const port={readable:new ReadableStream({start(c){input=c;}}),
+    writable:new WritableStream({write(bytes){
+      const out=decoder.decode(bytes)==='QB\r'?['1\r','\nOK\r\n']:['O','K\r\n'];
+      out.forEach(s=>input.enqueue(enc.encode(s)));
+    }}),close:async()=>{}};
+  const device=new EbbPort(port);
+  assert.equal(await device.buttonPressed(),true);
+  assert.equal(await device.command('SP,1,250'),'OK');
+  await device.close();
+});
+
+async function timed(paths,settings={}){
+  let time=0,up=true,draw=0,travel=0,a=0,b=0,queueEnd=0,maxQueue=0;
+  const commands=[],endpoints=[];
+  await plot(paths,{command:async c=>{
+    commands.push(c);time+=2; // Simulated serial acknowledgement
+    if(c.startsWith('SP,'))up=c.startsWith('SP,1');
+    if(c.startsWith('SM,')){
+      const [,ms,da,db]=c.split(',').map(Number);
+      assert(Math.max(Math.abs(da),Math.abs(db))<=25*ms);
+      a+=da;b+=db;endpoints.push([(a+b)/160,(a-b)/160,up]);
+      if(up)travel+=ms;else draw+=ms;
+      queueEnd=Math.max(queueEnd,time)+ms;
+      maxQueue=Math.max(maxQueue,queueEnd-time);
+    }else assert(time>=queueEnd,'pendown and motor release wait for movement');
+  }},{},()=>{},async ms=>{time+=ms;},[150,120],settings,()=>time);
+  assert.equal(a,0);assert.equal(b,0);
+  return {draw,travel,commands,time,maxQueue,endpoints};
+}
+test('independent drawing/travel speeds, acceleration, and bounded queue',async()=>{
+  const line=[[[0,0],[100,0]]];
+  const normal=await timed(line),fast=await timed(line,{speed_pendown:60}),slow=await timed(line,{speed_penup:20}),gentle=await timed(line,{accel:10});
+  assert(fast.draw<normal.draw*.55);assert.equal(fast.travel,normal.travel);
+  assert(slow.travel>2*normal.travel);assert.equal(slow.draw,normal.draw);
+  assert(gentle.draw>normal.draw);assert(normal.maxQueue<=50);
+});
+test('dense inputs preserve reversals and substantial corners without a wait for every sample',async()=>{
+  const path=Array.from({length:5001},(_,i)=>[i*.02,0]);
+  path.push([65,0],[65,10]);
+  const {endpoints,draw}=await timed([path]);
+  assert(endpoints.length<400);assert(draw<4000);
+  for(const [x,y] of [[100,0],[65,0],[65,10]])assert(endpoints.some(p=>p[0]===x&&p[1]===y&&!p[2]));
+});
+test('servo settings, joining preferences, strict order and clipping boundaries',async()=>{
+  const paths=[[[1,1],[3,1]],[[3.1,1],[5,1]]];
+  for(const [options,lifts] of [[{reordering:0},1],[{reordering:4},2],[{reordering:0,strict_order:true},2],[{reordering:0,breaks:[1]},2]]){
+    const {commands}=await timed(paths,{...options,pen_pos_down:20,pen_pos_up:70,pen_rate_raise:60,pen_rate_lower:40});
+    assert(commands.includes('SC,4,22438'));assert(commands.includes('SC,5,13450'));
+    assert(commands.includes('SC,11,1294'));assert(commands.includes('SC,12,863'));
+    assert.equal(commands.filter(c=>c.startsWith('SP,0')).length,lifts);
+  }
+});
+
+test('bounds and unsupported servo profiles fail before the first USB command',async()=>{
+  let writes=0;
+  const device={command:async()=>{writes++;}};
+  for(const [end,settings] of [[[60,0],{}],[[1,1],{accel:0}],[[1,1],{penlift:3}]]){
+    await assert.rejects(plot([[[0,0],end]],device,{},()=>{},async()=>{},[55,42],settings));
+  }
+  assert.equal(writes,0);
+});
+
+test('a reversal slows before the vertex and accelerates away from it',async()=>{
+  const {trajectory}=await import('../web-plotter/trajectory.mjs');
+  const segments=[...trajectory([[0,0],[40,0],[0,0]],60,500)];
+  let previous=0;
+  const speeds=segments.map(({point,ms})=>{
+    const speed=Math.abs(point[0]-previous)*1000/ms;previous=point[0];return speed;
+  });
+  const turn=segments.findIndex(s=>s.point[0]===40);
+  assert(Math.max(...speeds)>55);
+  for(const i of [0,turn,turn+1,speeds.length-1])assert(speeds[i]<8);
+});

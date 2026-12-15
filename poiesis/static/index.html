@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Poiesis Studio</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 fill=%27%23090909%27/%3E%3Cpath d=%27M10 25V7h9a5 5 0 0 1 0 10h-9%27 fill=%27none%27 stroke=%27%23f3f3ed%27 stroke-width=%273%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/studio.css">
+<link rel="stylesheet" href="/static/palettes.css">
+<link rel="stylesheet" href="/static/canvas-ink.css">
+<link rel="stylesheet" href="/static/photos.css">
+<link rel="stylesheet" href="/static/cad.css">
+<link rel="stylesheet" href="/static/effects.css">
+<link rel="stylesheet" href="/static/hardware-fit-terminal.css">
+<script>
+  if (navigator.standalone || matchMedia('(display-mode: standalone)').matches)
+    document.documentElement.dataset.standalone = 'true';
+  // Resolve the theme before the first paint: loading the stylesheet first and
+  // the script last would flash a white page at someone working in the dark.
+  try {
+    var pref = localStorage.getItem('poiesis.studio.theme') || 'dark';
+    document.documentElement.dataset.theme =
+      pref === 'system'
+        ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+        : pref;
+  } catch (e) { /* private mode: fall through to the light default */ }
+</script>
+</head>
+<!-- data-mode is stamped by applyEnablement(): while a plot runs, everything
+     that could move the carriage is visibly locked and Stop is the only large
+     control on screen. data-pane is which panel a phone is showing. -->
+<body data-mode="edit" data-pane="canvas" data-workspace="compose">
+
+<!-- Capturing corners is the one thing that needs saying above everything else:
+     which corner is wanted next, and how far along it is. -->
+<div id="modebar" hidden>
+  <svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="4.2"/><path d="M8 0.8v2.6M8 12.6v2.6M0.8 8h2.6M12.6 8h2.6"/></svg>
+  <span id="mode-title"></span>
+  <span id="mode-hint" class="sub"></span>
+  <div class="spacer"></div>
+  <button id="btn-mode-done">Done</button>
+</div>
+
+<!-- A plot gets the whole width, because while it runs it is the only state. -->
+<div id="plotbar" hidden>
+  <div id="plot-fill"></div>
+  <span id="plot-word">Plotting</span>
+  <span id="plot-where" class="sub"></span>
+  <div class="spacer"></div>
+  <span id="plot-pct" class="mono"></span>
+  <span id="plot-left" class="sub"></span>
+  <button id="btn-stop-global" class="danger solid" hidden>■ Stop</button>
+</div>
+
+<main>
+  <div id="tree-toggle-dock"></div>
+
+  <!-- ---------------- PLAN: one tree, so where each piece lands is visible ---------------- -->
+  <aside id="rail" aria-label="Contents">
+    <button id="btn-project" class="linkish" title="Project">
+    <svg class="i" viewBox="0 0 16 16"><path d="M2 3.5h4.5L8 5.5h6v8H2Z"/></svg>
+    <span id="project-name">Untitled</span>
+    <svg class="i quiet" viewBox="0 0 16 16"><path d="M4 6.5 8 10.5 12 6.5"/></svg>
+  </button>
+    
+    <div class="panel-head">
+      <details id="contents-add">
+        <summary id="btn-contents-add" aria-label="Add to contents" title="Add to contents">+</summary>
+        <div id="contents-add-options">
+          <button id="btn-area-new-top" type="button">Paper</button><button data-add-reference type="button">Photo</button>
+          <button id="btn-art-add" type="button">Drawing</button><button data-add-layout>Collection</button><button data-add-net>Folding net</button>
+        </div>
+      </details>
+      <div class="spacer"></div><span id="selection-count" hidden></span><button id="btn-art-select">Select</button><button id="btn-selection-cancel" hidden>Done</button>
+    </div>
+    <div id="selection-bar" hidden><button id="btn-art-merge" disabled>Combine</button><button data-group-regions hidden>Group</button><button data-save-collection>Save collection</button></div>
+    <div id="plan-tree" class="tree"></div>
+    <div id="parameter-save-errors" aria-live="polite"></div>
+
+    <!-- The machine is not part of the drawing, so it sits at the foot of the
+         rail rather than in the middle of the work. -->
+    <div class="rail-bottom"><span class="status-dot"></span><span id="project-save-status">Saved automatically</span><span class="mono">LOCAL</span></div>
+
+  </aside>
+
+  <!-- ---------------- STAGE ---------------- -->
+  <section id="stage-col" aria-label="Drawing canvas" tabindex="-1">
+    <div class="canvas-heading"><div><span class="eyebrow">DRAWING PREVIEW</span><h2 id="canvas-title">Untitled composition</h2></div><span id="canvas-count" class="mono">0 drawings</span></div>
+    <div id="stage-bar">
+      <div class="canvas-tool-group">
+        <button id="btn-objects" aria-keyshortcuts="T" aria-controls="rail" aria-expanded="false" aria-label="Open Contents" title="Open Contents"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 3v15h4M4 7h4"/><rect x="8" y="4.5" width="5" height="5"/><rect x="8" y="15.5" width="5" height="5"/><path class="drawer-arrow" d="M15 12h7m-4-4 4 4-4 4"/></svg></button>
+        <details id="view-options"><summary>View</summary><div>
+          <button id="btn-view-actual">Actual size · 1:1</button>
+          <button id="btn-calibrate-display">Calibrate display…</button>
+          <button id="btn-canvas-multi">Select multiple</button>
+          <button id="btn-canvas-actions">Selected items…</button>
+          <button id="tgl-plotter" class="chip toggle on">Plotter</button>
+          <button id="tgl-areas" class="chip toggle on">Borders</button>
+          <button id="tgl-labels" class="chip toggle on">Labels</button>
+          <button id="tgl-travel" class="chip toggle">Pen-up moves</button>
+          <button id="tgl-grid" class="chip toggle">Grid</button>
+        </div></details>
+      </div>
+      <div class="spacer"></div>
+      <div class="canvas-tool-group">
+        <button hidden id="canvas-sketch" class="ico" aria-label="Draw on canvas" title="Draw on canvas"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 15.4 10 11.5 18.4 2.7a1.5 1.5 0 0 1 2.2 2L12.2 14zM10 11.5l2.2 2.5"/><path d="M8.5 15.4c-4.2.5-7.1 2.2-6.3 4 .8 1.9 5 .8 8.5-.3s6.2-1.2 8 .2"/></g></svg></button>
+      <div id="canvas-add">
+          <button id="btn-canvas-add" aria-label="Add page or region" title="Add page or region" aria-controls="canvas-add-options" aria-expanded="false">
+            <svg class="canvas-add-icon" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="11" fill="none" vector-effect="non-scaling-stroke"/><path d="M13 20h14M20 13v14" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+          </button>
+          <div id="canvas-add-options" hidden>
+            <button id="btn-canvas-page">Page</button><button data-add-reference type="button">Photo</button>
+            <button id="btn-region-draw">Region</button><button data-add-layout>Collection</button><button data-add-net>Folding net</button>
+            <button id="add-parameter-group">Parameter group</button>
+            <strong>Drawings</strong>
+            <button data-place-source="svg">SVG</button><button data-place-source="photo">Plot photo</button>
+            <button data-place-source="text">Text</button><button data-place-source="block">Block text</button><button data-place-source="gen">Program</button>
+            <button data-place-source="cad">CAD</button><button data-place-source="freehand">Freehand</button>
+          </div>
+        </div>
+        <div class="history-tools" role="group" aria-label="Edit history">
+          <button data-history="undo" aria-label="Undo" title="Undo" disabled><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2 2 6l4 4M2 6h7a4 4 0 0 1 0 8"/></svg></button>
+          <button data-history="redo" aria-label="Redo" title="Redo" disabled><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m10 2 4 4-4 4m4-4H7a4 4 0 0 0 0 8"/></svg></button>
+        </div>
+        <button id="btn-view-fit" aria-keyshortcuts="F" title="Fit (F)">Fit</button>
+      </div>
+    </div>
+    <div id="preview-wrap"><div id="preview"></div>
+      <button id="view-angle" type="button" aria-label="View rotation" title="Drag vertically to rotate, tap for orientation options, or double-tap to reset the view to 0°" aria-expanded="false" aria-controls="view-angle-picker"><span>0°</span></button>
+      <div id="canvas-names"></div><div id="parameter-panels"></div>
+      <div id="canvas-item-actions" role="group" aria-label="Selection actions" hidden>
+      <div class="canvas-action-icons"><button id="btn-canvas-edit" type="button" aria-controls="inspector" aria-label="Edit selected element" title="Edit selected element">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1.5-6L16.8 2.7a1.5 1.5 0 0 1 2.1 0l2.4 2.4a1.5 1.5 0 0 1 0 2.1L10 18.5 4 20ZM14.8 4.7l4.5 4.5M5.5 14l4.5 4.5"/></svg>
+      </button>
+      <button id="btn-canvas-add-drawing" type="button" aria-label="Add drawing to selected area" title="Add drawing" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+      <button id="btn-canvas-eye" type="button" aria-label="Hide selection"></button>
+      <button id="btn-canvas-save-collection" type="button" data-selection-icon="saveCollection" aria-label="Save collection" title="Save collection" hidden></button>
+      <button id="btn-canvas-duplicate" type="button" data-selection-icon="duplicate" aria-label="Duplicate selected element" title="Duplicate selected element"></button>
+      <button id="btn-canvas-delete" type="button" aria-label="Delete selected element" title="Delete selected element"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg></button></div>
+        <select id="canvas-selection-label" aria-label="Selected canvas element" hidden></select>
+      </div>
+      <button id="effect-grid-done" hidden>Done arranging</button>
+      <button id="photo-frame-done" hidden>Done framing</button>
+      <div id="canvas-group-actions" class="selection-actions" role="toolbar" aria-label="Selection actions" hidden>
+        <button data-group-regions hidden type="button" data-selection-icon="group" aria-label="Group regions" title="Group regions"></button>
+        <button data-save-collection type="button" data-selection-icon="saveCollection" aria-label="Save collection" title="Save collection"></button>
+        <button id="group-link" title="Link variable" aria-label="Link variable" hidden><svg class="i" viewBox="0 0 16 16"><path d="m6 10 4-4m-3 5-1 1a3 3 0 0 1-4-4l3-3a3 3 0 0 1 4 0m0 0 1-1a3 3 0 1 1 4 4l-3 3a3 3 0 0 1-4 0"/></svg></button>
+        <button id="btn-group-duplicate" type="button" data-selection-icon="duplicate" aria-label="Duplicate selection" title="Duplicate selection"></button>
+        <button id="btn-group-eye" type="button" aria-label="Hide selection"></button>
+        <button id="btn-group-delete" type="button" data-selection-icon="delete" aria-label="Delete selection" title="Delete selection"></button>
+      </div>
+      <div id="drawing-placement-hint" role="status" hidden>Tap a paper or region, or drag to create a region.</div>
+      <div id="canvas-transform-bar" hidden role="toolbar" aria-label="Resize selected element">
+        <button id="btn-resize-ratio" aria-pressed="true" title="Keep proportions. Hold Shift to temporarily switch while dragging."><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 7V5a3 3 0 0 1 6 0v2M3 7h10v7H3z"/></svg><span>Keep proportions</span></button>
+        <button id="btn-resize-reset" title="Restore automatic size and position" hidden>Reset placement</button>
+      </div>
+    </div>
+    <div class="canvas-system-inset" aria-hidden="true"></div>
+    <div class="canvas-caption stats" role="group" aria-label="Plot estimates and controls">
+      <div class="plot-estimates">
+        <button id="canvas-preview-issue" type="button" hidden>Preview issue</button>
+        <div class="stat"><span class="label">Est. time</span><span class="value" id="stat-time">—</span></div>
+      </div>
+      <div class="canvas-bottom-actions">
+        <button id="btn-canvas-graph" type="button" aria-keyshortcuts="G" title="Open graph (G)">Graph</button>
+        <button id="btn-review-plot">Plot →</button>
+        <button id="btn-settings" class="ico" title="Settings">
+          <svg class="i" viewBox="0 0 16 16"><path d="M2.5 5.5h11M2.5 10.5h11"/><path d="M6 3.4v4.2M10.4 8.4v4.2"/></svg>
+        </button>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- ---------------- INSPECTOR: one panel for whatever is selected ---------------- -->
+  <aside id="inspector">
+    <div id="canvas-resizer" role="separator" tabindex="0" aria-label="Resize drawing and controls" aria-orientation="horizontal" aria-valuemin="0" aria-valuemax="75" aria-valuenow="55"><span></span></div>
+    <div class="panel-head" id="insp-head">
+      <button id="btn-editor-back" title="Back to contents">← Contents</button>
+      <span id="insp-icon"></span>
+      <span id="placement-title" class="insp-title"></span>
+      <span id="variables-title" class="insp-title">Variables</span>
+      <span id="area-title" class="insp-title"></span>
+      <span id="art-title" class="insp-title"></span>
+      <span id="plot-title" class="insp-title">Plot in progress</span>
+      <div class="spacer"></div>
+      <details id="editor-actions"><summary aria-label="Component actions" title="Component actions">⋯</summary><div><button id="btn-area-rename">Rename</button><button id="save-region-layout" hidden>Save collection</button><button id="btn-area-delete" class="danger">Delete</button><button id="art-link" hidden>Link variable</button><button id="btn-art-rename">Rename</button><button id="photo-replace" type="button" hidden>Replace photo</button><button id="btn-art-delete" class="danger">Remove</button></div></details>
+      <div class="panel-view-actions"><button id="area-eye" class="ico" type="button" aria-label="Include paper in plot" hidden></button><button id="art-enabled" class="ico" type="button" aria-label="Show drawing and include in plot" hidden></button><button id="btn-editor-close" title="Close controls" aria-label="Close controls">✕</button><button id="btn-plot-close" type="button" title="Close plot controls" aria-label="Close plot controls">✕</button></div>
+    </div>
+
+    <div id="insp-body">
+      <dialog id="placement-inputs" aria-labelledby="placement-title"></dialog>
+      <section id="variables-editor" aria-labelledby="variables-title">
+  <div id="binding-picker" hidden></div>
+  <div id="variable-manager"><button type="button" id="open-visual-graph" class="wide">Open graph editor</button><details id="parameter-graph"><summary>Variable graph</summary><div id="graph-body"></div></details><details id="element-editor"><summary>Element script</summary>
+<div id="element-captures"></div><button id="element-capture" type="button">Capture elements…</button>
+<div id="element-picker" hidden><label class="field">Variable name<input id="element-name" value="targets" maxlength="48"></label>
+<p>Tap canvas labels or select from the list. Add a branch to keep a separate list.</p>
+<div id="element-pick-list"></div><div class="row"><button id="element-branch">Add branch</button><button id="element-keep">Keep capture</button><button id="element-cancel">Cancel</button></div></div>
+<label class="field">Python<textarea id="element-source" rows="8" autocapitalize="none" spellcheck="false"></textarea></label>
+<details><summary>Functions and controls</summary>
+<p>Use a capture name directly as a tree of element references. Chain functions with assignments and return. Translate uses document inches, rotation uses degrees, and scale uses a factor about each element’s center.</p>
+<pre>moved = translate(targets, 1, 0)
+turned = rotate(moved, 30)
+output(turned)
+output(region("Inset", 0, 0, 4, 2))</pre>
+<p>Use merge(a, b), flatten(tree), graft(tree), and simplify(tree) to organize branches. Use copy_elements(tree, "set name") to create native copies, or paper and region to create named areas. Repeating an output updates its placement.</p>
+<pre>p = panel("Controls", x=0, y=0, width=4, height=3)
+gap = slider(p, "gap", default=1, low=0, high=5)
+word = text_input(p, "wording", default="ADMIT ONE")
+pos = xy_pad(p, "pad_x", "pad_y", low=0, high=1)
+readout(p, "Caption", "Proof copy")
+output(translate(targets, pos[0], pos[1]))</pre></details>
+<div class="row"><button id="element-preview">Preview chain</button><button id="element-apply" disabled>Apply to canvas</button><button id="element-pause" hidden>Pause updates</button></div>
+<output id="element-status" aria-live="polite"></output><div id="element-results"></div></details><details id="script-editor"><summary>Project script</summary>
+    <div id="script-edit"><label class="field">Script target<select id="script-paper"></select></label>
+    <button id="script-choose-drawings" type="button">Choose text blocks…</button>
+    <div id="script-target-picker" hidden><p>Tap Block Text labels in the order the script should use them.</p>
+      <div id="script-target-options"></div>
+      <div class="row"><button id="script-target-done" type="button">Use text blocks</button><button id="script-target-cancel" type="button">Cancel</button></div>
+    </div>
+    <label class="field">Python<textarea id="script-source" rows="8" autocapitalize="none" autocomplete="off" spellcheck="false"></textarea></label>
+    <div class="row"><button id="script-insert">Insert field…</button><button id="script-restore">Restore example</button><button id="script-run">Run preview</button><button type="button" id="script-trace">Trace script</button></div>
+    <div class="row"><button id="script-apply" class="solid">Save and enable</button><button id="script-toggle" hidden></button></div>
+    <output id="script-live" aria-live="polite"></output>
+    <div id="script-fields" hidden></div>
+    <output id="script-status" aria-live="polite"></output>
+    <section id="script-results" hidden>
+      <div class="row"><button id="script-before">Starting layout</button><button id="script-after">Script result</button></div>
+      <svg id="script-ink" role="img" aria-label="Block Text pen paths"></svg>
+      <ul id="script-values"></ul>
+    </section></div>
+    <section id="script-trace-panel" hidden>
+      <div class="row"><strong id="script-trace-title"></strong><button id="script-trace-exit" type="button">Back to editor</button></div>
+      <div id="script-trace-lines" role="group" aria-label="Trace by script line"></div>
+      <output id="script-trace-selection" aria-live="polite"></output><div id="script-trace-values"></div>
+    </section>
+  </details><div id="variable-rows"></div><button id="new-variable">New variable…</button>
+  <details id="variable-definition"><summary>Definition</summary>
+  <label class="field">Name<input id="variable-name" placeholder="wording" autocapitalize="none" spellcheck="false"></label>
+  <div class="grid2"><label class="field">Type<select id="variable-type"><option>number</option><option>text</option></select></label>
+  <label class="field">Source<select id="variable-source"><option value="value">Value</option><option value="python">Python</option></select></label></div>
+  <div class="field"><label id="variable-input-label" for="variable-number">Value</label>
+    <input id="variable-number" type="number" value="0" step="any"><textarea id="variable-text" rows="2" hidden></textarea>
+    <textarea id="variable-python" rows="4" spellcheck="false" autocapitalize="none" hidden></textarea></div>
+  <div id="variable-help" class="hint" hidden>Use variable names, arithmetic, or local assignments. The last line gives the result. Container sizes are width_in and height_in.</div>
+  <output id="variable-result" aria-live="polite"></output>
+  <div class="row"><button id="variable-save" class="solid">Save variable</button><button id="variable-delete">Delete</button></div>
+  <div id="variable-uses"><label class="field">Use on drawing<select id="variable-art"></select></label>
+    <button id="variable-use">Choose field…</button></div></details><div id="variable-links"></div></div>
+</section>
+      <div id="optimize-controls"><button id="optimize-plot" class="wide" type="button">Optimize plot route</button><output id="optimize-result" aria-live="polite"></output></div>
+      <button id="tiled-open" class="wide" type="button" aria-haspopup="dialog">Multi-position plot…</button>
+      <section id="plot-preflight" aria-label="Plot issues"><div id="preflight-checks"></div></section>
+
+      <div id="insp-empty"><h2>Nothing selected</h2><button id="btn-inspector-add">＋ Add drawing</button></div>
+
+
+      <div id="area-effects-host"></div>
+
+      <!-- ===== a drawing area ===== -->
+      <div id="area-editor" style="display:none">
+      <details id="paper-setup"><summary>Paper preset</summary>
+        <div class="field"><label for="paper-preset">Paper size</label><select id="paper-preset"><option value="" disabled>Choose size</option><option value="a4">A4 · 297 × 210 mm</option><option value="letter">Letter · 11 × 8.5 in</option><option value="a5">A5 · 210 × 148 mm</option><option value="a6">A6 · 148 × 105 mm</option><option value="sticky">Sticky note · 3 × 3 in</option></select></div>
+        <div class="field"><label for="paper-orientation">Orientation</label><select id="paper-orientation"><option value="landscape">Landscape</option><option value="portrait">Portrait</option></select></div>
+        
+      </details>
+        <div id="area-editor-tabs" class="editor-tabs"><button data-area-editor="dimensions" class="on">Size & position</button><button data-area-editor="capture">Position with pen</button></div>
+        <div id="area-measure">
+        <button id="btn-paper-origin" class="wide" hidden title="Move the matching paper corner to the plotter origin"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8V2h6M3 3l6 6M7 4h7v10H4V7"/></svg><span>Align to plotter</span></button>
+        <details id="net-parameters" hidden><summary>Parameters</summary><div class="net-guide-controls">
+          <label><input id="net-cut" type="checkbox">Draw outer border</label>
+          <label><input id="net-fold" type="checkbox">Draw fold lines</label>
+          <label><input id="net-tabs" type="checkbox">Glue tabs</label>
+        </div></details>
+        <details id="region-outline" hidden><summary>Shape</summary>
+          <div class="field"><label for="region-polygon">Outline</label><select id="region-polygon">
+            <option value="0">Four-corner frame</option><option value="3">Triangle</option>
+            <option value="5">Pentagon</option><option value="6">Hexagon</option>
+            <option value="8">Octagon</option><option value="custom">Regular polygon…</option></select></div>
+          <div id="region-top-edge" hidden><span class="fl">Set top edge</span>
+            <svg viewBox="-22 -22 164 144" role="group" aria-label="Choose the top edge"></svg></div>
+        </details><details id="area-custom"><summary>Custom size & position</summary>
+          <div class="canvas-angle"><span>Canvas rotation</span><output aria-label="Canvas rotation" id="area-canvas-angle">—</output></div><div class="grid2">
+          <div class="field"><label for="area-parent">Relative to</label><select id="area-parent"></select></div>
+          <div class="field"><label for="area-units">Units</label><select id="area-units"></select></div>
+        </div>
+        <div class="hint" id="area-units-hint"></div>
+
+        <div class="block">
+          <label class="fl">Placement frame</label>
+          <div id="area-shape" class="segmented two" data-value="rect">
+            <button type="button" data-value="rect">
+              <svg class="i" viewBox="0 0 16 16"><rect x="2.5" y="3.5" width="11" height="9"/></svg>Rectangle
+            </button>
+            <button type="button" data-value="quad">
+              <svg class="i" viewBox="0 0 16 16"><path d="M2.5 4.2 13.5 2.6v9.4L2.5 13.4Z"/></svg>Four corners
+            </button>
+          </div>
+          <div class="grid4" id="area-rect-fields" style="margin-top:.5rem">
+            <div class="field"><label for="area-u">X position</label><input type="number" id="area-u" step="0.05"></div>
+            <div class="field"><label for="area-v">Y position</label><input type="number" id="area-v" step="0.05"></div>
+            <div class="field"><label for="area-w">Width</label><input type="number" id="area-w" step="0.05"></div>
+            <div class="field"><label for="area-h">Height</label><input type="number" id="area-h" step="0.05"></div>
+          </div>
+          <div id="area-quad-fields" style="display:none;margin-top:.5rem">
+            <div class="vertex"><span>Top left</span>
+              <input type="number" id="area-q-tl-x" step="0.05"><input type="number" id="area-q-tl-y" step="0.05"></div>
+            <div class="vertex"><span>Top right</span>
+              <input type="number" id="area-q-tr-x" step="0.05"><input type="number" id="area-q-tr-y" step="0.05"></div>
+            <div class="vertex"><span>Bottom right</span>
+              <input type="number" id="area-q-br-x" step="0.05"><input type="number" id="area-q-br-y" step="0.05"></div>
+            <div class="vertex"><span>Bottom left</span>
+              <input type="number" id="area-q-bl-x" step="0.05"><input type="number" id="area-q-bl-y" step="0.05"></div>
+            <button id="btn-area-rectify" style="margin-top:.4rem">Make rectangular</button>
+          </div>
+          <button class="wide" id="btn-area-apply" style="margin-top:.5rem">Apply</button>
+        </div>
+
+        </details></div>
+        <div id="area-capture"><button id="btn-capture-connect" class="wide solid">Connect plotter</button>
+        <!-- Corners and the jog pad together: setting one needs the other, and
+             they used to be two sections a scroll apart. -->
+        <div class="block">
+          <div class="block-head">
+            <span class="sub">Corners</span><span class="hr"></span>
+            <span id="corner-count" class="sub mono"></span>
+          </div>
+          <div class="corner-grid">
+            <div class="corner" id="corner-tl">
+              <div class="label"><span>Top left</span><span class="mark"></span></div>
+              <div class="val">—</div>
+              <div class="acts"><button data-set="tl">Set here</button><button data-goto="tl">Go to</button></div>
+            </div>
+            <div class="corner" id="corner-tr">
+              <div class="label"><span>Top right</span><span class="mark"></span></div>
+              <div class="val">—</div>
+              <div class="acts"><button data-set="tr">Set here</button><button data-goto="tr">Go to</button></div>
+            </div>
+            <div class="corner" id="corner-bl">
+              <div class="label"><span>Bottom left</span><span class="mark"></span></div>
+              <div class="val">—</div>
+              <div class="acts"><button data-set="bl">Set here</button><button data-goto="bl">Go to</button></div>
+            </div>
+            <div class="corner" id="corner-br">
+              <div class="label"><span>Bottom right</span><span class="mark"></span></div>
+              <div class="val">—</div>
+              <div class="acts"><button data-set="br">Set here</button><button data-goto="br">Go to</button></div>
+            </div>
+          </div>
+          <div class="hint" id="corner-hint"></div>
+        </div>
+
+        <div class="block" id="jog-controls">
+          <div class="block-head"><span class="sub">Jog</span><span class="hr"></span></div>
+          <div class="jog">
+            <div class="dpad">
+              <span></span>
+              <button data-jog="0,-1" title="Up">
+                <svg class="i" viewBox="0 0 16 16"><path d="M4 9.5 8 5.5 12 9.5"/></svg>
+              </button>
+              <span></span>
+              <button data-jog="-1,0" title="Left">
+                <svg class="i" viewBox="0 0 16 16"><path d="M9.5 4 5.5 8 9.5 12"/></svg>
+              </button>
+              <span id="jog-readout" class="jog-readout mono">0.10</span>
+              <button data-jog="1,0" title="Right">
+                <svg class="i" viewBox="0 0 16 16"><path d="M6.5 4 10.5 8 6.5 12"/></svg>
+              </button>
+              <span></span>
+              <button data-jog="0,1" title="Down">
+                <svg class="i" viewBox="0 0 16 16"><path d="M4 6.5 8 10.5 12 6.5"/></svg>
+              </button>
+              <span></span>
+            </div>
+            <div class="jog-side">
+              <label class="fl">Step</label>
+              <div id="jog-step" class="jog-step segmented quad" data-value="0.1">
+                <button type="button" data-value="0.01">0.01</button>
+                <button type="button" data-value="0.1">0.10</button>
+                <button type="button" data-value="0.5">0.50</button>
+                <button type="button" data-value="1">1.00</button>
+              </div>
+              <p class="hint">Inches per press</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="block">
+          <div class="grid3">
+            <button id="btn-area-trace">Trace boundary</button>
+            <button id="area-couple">Detach</button>
+            <button id="btn-area-clear-corners" class="danger">Reset corners</button>
+          </div>
+
+        </div>
+
+        </div>
+
+        <details id="paper-background" class="inspector-details"><summary>Background</summary>
+          <label>Paper color <input type="color" id="paper-solid-color"></label>
+          <button class="wide" id="paper-solid-apply" hidden>Use solid color</button>
+          <input id="reference-photo-file" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" hidden>
+          <input id="paper-photo-file" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" hidden>
+          <button class="wide" id="paper-photo-add">Choose photo</button><button class="wide" id="paper-photo-edit">Edit background</button>
+          <label id="paper-photo-dimmer">Dim background <input id="paper-photo-dim" type="range" min="0" max="100" value="0"></label>
+          <button class="wide" id="paper-photo-remove">Remove background</button></details>
+        <button id="area-variables" class="wide">Variables</button>
+        <div id="paper-effects-host"></div>
+        <details id="area-structure" class="inspector-details"><summary>Regions</summary><button id="btn-area-new" class="wide">＋ Add region</button></details>
+        <details class="inspector-details"><summary>Measurements</summary><dl class="readout" id="area-readout"></dl></details>
+      </div>
+
+      <!-- ===== a piece of artwork ===== -->
+      <div id="art-editor" style="display:none"><div id="script-pick-notice" hidden>Tap the text or hatch angle to insert it into the script. <button id="script-pick-cancel">Back to script</button></div>
+        <button id="variable-stop" hidden>Cancel field assignment</button>
+        <button id="btn-freehand-edit" class="wide" hidden>Edit strokes</button>
+        <button id="btn-freehand-assign" class="wide" hidden>Edit assignments</button>
+        <input id="photo-replace-file" type="file" aria-label="Choose replacement photo" hidden>
+        <details id="drawing-section" class="art-section">
+          <summary>Parameters</summary>
+          <div id="text-editor-host" hidden>
+      <div id="text-fields">
+        <button class="script-origin" id="script-origin-text" hidden></button>
+        <div class="row"><textarea aria-label="Drawing text" id="text-input" rows="4" autocapitalize="off" placeholder="Type, or load a .txt file"></textarea></div>
+        <div class="row"><input type="file" id="text-file" accept=".txt,text/plain"></div>
+        <div class="grid2">
+          <div class="field"><label for="text-font">Font</label><select id="text-font"></select></div>
+          <div class="field"><label for="text-size">Text height (in)</label><input type="number" id="text-size" value="0.5" step="0.05" min="0.02"></div>
+          <div class="field"><label for="text-align">Align</label>
+            <select id="text-align"><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select>
+          </div>
+          <div class="field"><label for="text-line">Line spacing</label><input type="number" id="text-line" value="1.6" step="0.1" min="0.5"></div>
+        </div>
+        <div id="block-fields" hidden><div class="grid2">
+          <div class="field"><label for="block-weight">Helvetica weight</label><select id="block-weight"><option value="regular">Regular</option><option value="bold">Bold</option></select></div>
+          <div class="field"><label for="block-hatch">Hatching</label><select id="block-hatch"><option value="parallel">Parallel</option><option value="spiral">Spiral</option></select></div>
+          <div class="field"><label for="block-spacing">Hatch spacing (mm)</label><input id="block-spacing" type="number" min=".05" max="25" step=".05"></div>
+          <div class="field"><label for="block-angle">Hatch angle (°)</label><input id="block-angle" type="number" min="-180" max="180" step="1"><button class="script-origin" id="script-origin-hatch_angle" hidden></button></div>
+          <div class="field"><label for="block-x">Spiral center X (%)</label><input id="block-x" type="number" min="0" max="100"></div>
+          <div class="field"><label for="block-y">Spiral center Y (%)</label><input id="block-y" type="number" min="0" max="100"></div>
+        </div><div id="block-picker" class="spiral-picker" hidden><label>Spiral center</label><div id="block-pad" class="spiral-pad" role="img" aria-label="Tap or drag to place the spiral center"><span></span></div><button type="button" id="block-pick-canvas">Pick on canvas</button></div></div>
+        <label class="switch"><input type="checkbox" id="text-wrap" checked><span class="track"></span>
+          <span class="lbl">Wrap to paper width</span></label>
+        <button class="wide" id="btn-load-text" style="margin-top:.5rem">Add text</button>
+      </div>
+
+          </div>
+          <button id="btn-cad-edit" class="wide" hidden>Edit 3D view</button>
+          <div id="photo-style" class="photo-controls">
+            <div class="field"><label for="photo-style-select">Plot style</label><select id="photo-style-select" name="style"><option value="waves">Squiggle lines</option><option value="stipple">Stipple</option><option value="spiral">Spiral</option><option value="scribble">Continuous scribble</option></select></div>
+            <div id="photo-picker" class="spiral-picker" hidden><label>Spiral center</label><div id="photo-pad" class="spiral-pad" role="img" aria-label="Tap or drag to place the spiral center"><span></span></div><button type="button" id="photo-pick-canvas">Pick on canvas</button></div><div id="photo-parameters"></div>
+          </div>
+          <div id="gen-editor" style="display:none">
+            <div class="block">
+              <div class="block-head">
+                <span class="sub">Program — <span id="gen-title"></span></span><span class="hr"></span>
+              </div>
+              <div id="gen-fields"></div>
+              <details class="program-about"><summary>Program details</summary><div class="hint" id="gen-space"></div></details>
+              <div id="gen-error" class="warnbox" style="display:none"></div>
+              <div class="gen-actions" style="margin-top:.5rem">
+                <button id="btn-gen-reset">Reset drawing</button>
+                <button id="btn-gen-promote">Save to library</button>
+              </div>
+            </div>
+          </div>
+          <div id="member-controls" class="block" hidden>
+            <div id="art-members"></div>
+            <div class="grid2">
+              <button id="btn-art-split" style="display:none">Separate drawings</button>
+            </div>
+          </div>
+        </details>
+        <details id="position-section" class="art-section">
+          <summary>Position</summary>
+          <button class="script-origin" id="script-origin-offset_x_mm" hidden></button>
+          <div class="canvas-angle"><span>Canvas rotation</span><output aria-label="Canvas rotation" id="art-canvas-angle">—</output></div>
+          <div class="field art-area-field"><label for="art-area">Place on</label><select id="art-area"></select></div><button id="btn-art-paper" class="wide solid" hidden>Choose paper size</button>
+          <div id="photo-placement" class="photo-controls">
+            <div class="field"><label for="photo-fit">Frame</label><select id="photo-fit" name="frame"><option value="fit">Fit entire photo</option><option value="fill">Fill and crop</option><option value="stretch">Stretch to frame</option></select></div>
+            <div id="photo-zoom-field"></div>
+            <div class="photo-frame-actions"><button id="photo-reframe" aria-pressed="false">Move photo in frame</button><button id="photo-center">Center photo</button></div>
+          </div>
+          <div id="art-placement">
+            <div class="block">
+              <label class="fl">Size</label>
+              <div id="fit-mode" class="segmented" data-value="contain">
+                <button type="button" data-value="contain" aria-label="Fit to paper" title="Fit to paper">Fit</button>
+                <button type="button" data-value="stretch" aria-label="Stretch to fill" title="Stretch to fill">Stretch</button>
+                <button type="button" data-value="actual" aria-label="Original size" title="Original size">Original</button>
+              </div>
+            </div>
+
+            <div class="block placement">
+              <div class="align-col">
+                <label class="fl">Position</label>
+                <div id="fit-align" class="align-grid" data-value="cc">
+                  <button type="button" data-value="tl" title="Top left"><span></span></button>
+                  <button type="button" data-value="tc" title="Top"><span></span></button>
+                  <button type="button" data-value="tr" title="Top right"><span></span></button>
+                  <button type="button" data-value="cl" title="Left"><span></span></button>
+                  <button type="button" data-value="cc" title="Center"><span></span></button>
+                  <button type="button" data-value="cr" title="Right"><span></span></button>
+                  <button type="button" data-value="bl" title="Bottom left"><span></span></button>
+                  <button type="button" data-value="bc" title="Bottom"><span></span></button>
+                  <button type="button" data-value="br" title="Bottom right"><span></span></button>
+                </div>
+              </div>
+              <div class="align-side">
+                <div class="field"><label for="fit-margin">Margin (in)</label>
+                  <input type="number" id="fit-margin" value="0" step="0.1" min="0"></div>
+                <div class="field"><label for="fit-rotate">Source rotation (°)</label>
+                  <input type="number" id="fit-rotate" value="0" step="1"></div>
+              </div>
+            </div>
+          </div>
+          <button id="btn-crop" class="wide" style="margin-top:.5rem">Crop drawing</button>
+        </details>
+        <div id="drawing-effects-host">
+      <details id="effects-panel" hidden>
+        <summary>Effects <span id="effect-total"></span></summary>
+        <ol id="effect-stack" aria-label="Effects in application order"></ol>
+        <select id="effect-add" aria-label="Add effect"><option value="">Add effect…</option><option value="grid">Grid shuffle</option><option value="warp">Warp</option><option value="perlin">Perlin noise</option><option value="fluted_glass">Fluted glass</option><option value="crop">Crop</option></select>
+      </details>
+        </div>
+        <details id="art-details" class="inspector-details"><summary>Drawing details</summary><dl class="readout" id="art-readout"></dl></details>
+      </div>
+
+    <div id="machine-dock">
+  <span id="runtime-badge" class="runtime-badge">OFFLINE</span>
+<div class="status-bar">
+    <span id="chip-conn" class="chip dim">
+      <svg class="i" viewBox="0 0 16 16"><path d="M6.4 9.6 9.6 6.4"/><path d="M9.2 4.6 10.6 3.2a2.7 2.7 0 0 1 3.8 3.8L13 8.4"/><path d="M6.8 11.4 5.4 12.8a2.7 2.7 0 0 1-3.8-3.8L3 7.6"/></svg>
+      <span class="lbl">Disconnected</span>
+    </span>
+    <span id="chip-pos" class="chip dim mono">
+      <svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="4.2"/><path d="M8 0.8v2.6M8 12.6v2.6M0.8 8h2.6M12.6 8h2.6"/></svg>
+      <span class="lbl">— , —</span>
+    </span>
+    <span id="chip-pen" class="chip dim">
+      <svg class="i" viewBox="0 0 16 16"><path d="M8 2.6 11 8v4.4H5V8Z"/><path d="M8 12.4v1.6"/></svg>
+      <span class="lbl">Pen up</span>
+    </span>
+    <span id="chip-motors" class="chip dim">
+      <svg class="i" viewBox="0 0 16 16"><path d="M8 2.4v5"/><path d="M4.5 4.9a5 5 0 1 0 7 0"/></svg>
+      <span class="lbl">Motors off</span>
+    </span>
+  </div>
+<div class="connection-action"><button id="btn-connect" class="solid">Connect</button></div><div id="machine-jog-host"></div>
+      <div class="block-head"><span class="sub">Machine</span><span class="hr"></span></div>
+      <div id="pos-warning" class="warnbox" style="display:none"></div>
+      <div class="grid3">
+        <button id="btn-penup">Pen up</button>
+        <button id="btn-pendown">Pen down</button>
+        <button id="btn-pentest">Pen test</button>
+      </div>
+      <div class="grid2" style="margin-top:.4rem">
+        <button id="btn-home">
+          <svg class="i" viewBox="0 0 16 16"><path d="M2.5 7.5 8 3l5.5 4.5"/><path d="M4 7.5v6h8v-6"/></svg><span>Go home</span>
+        </button>
+        <button id="btn-motors-off" class="danger">Release motors</button>
+      </div>
+      <details id="machine-more">
+        <summary class="sub">Advanced controls</summary>
+        <div class="grid2" style="margin-top:.4rem">
+          <button id="btn-motors-on">Engage motors</button>
+          <button id="btn-reset-home">Confirm carriage at home</button>
+        </div>
+        <div class="grid2" style="margin-top:.4rem">
+          <div class="field"><label for="goto-x">X position</label><input type="number" id="goto-x" step="0.1"></div>
+          <div class="field"><label for="goto-y">Y position</label><input type="number" id="goto-y" step="0.1"></div>
+        </div>
+        <button class="wide" id="btn-goto" style="margin-top:.4rem">Go to</button>
+      </details>
+      
+    </div>
+      <!-- ===== a plot, running ===== -->
+      <div id="plot-panel" style="display:none">
+        <label id="plot-clock-label" class="fl">Elapsed · estimated</label>
+        <div class="clock">
+          <span id="plot-elapsed" class="mono">0:00</span>
+          <span id="plot-total" class="mono">/ —</span>
+        </div>
+        <div class="block">
+          <dl class="readout" id="plot-readout"></dl>
+        </div>
+        <div id="plot-stop-note" class="block">
+          <div class="block-head"><span class="sub">If you stop</span><span class="hr"></span></div>
+          <p class="prose">The carriage halts where it is and the pen lifts. The motors
+            stay on, so the machine still knows where it is and can walk itself home —
+            but the half-drawn strokes stay on the paper.</p>
+        </div>
+      </div>
+    </div>
+
+    <div id="insp-foot">
+      <button id="btn-stop" class="danger solid wide big" disabled>
+        <svg class="i big" viewBox="0 0 16 16"><rect x="3.5" y="3.5" width="9" height="9"/></svg>
+        Stop
+      </button>
+    </div>
+    <div id="plot-actions">    <button id="btn-preview">Preview</button>
+    <button id="btn-plot-area">Plot this area</button>
+    <button id="btn-plot" class="solid">
+      <svg class="i" viewBox="0 0 16 16"><path d="M4 2.6 13 8l-9 5.4Z"/></svg>
+      <span class="lbl">Plot all</span>
+    </button></div>
+  </aside>
+
+  <!-- A phone can only hold one panel at a time, and the drawing leads. Placed
+       last so the desktop's three columns keep their order; the phone puts it
+       between the drawing and whichever panel it is switching. -->
+  
+
+
+</main>
+
+
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<div id="modal"><div class="box">
+  <h3 id="modal-title"></h3>
+  <p id="modal-body"></p>
+  <input id="modal-name" type="text" aria-labelledby="modal-title" autocomplete="off" enterkeyhint="done" hidden>
+  <div class="acts"><button id="modal-ok">Confirm</button><button id="modal-alternative" hidden>Keep contents</button><button id="modal-cancel">Cancel</button></div>
+</div></div>
+
+<!-- ===================== SHEETS: the things that are not the drawing ===================== -->
+
+<div id="sheet-art" class="sheet">
+  <div class="box">
+    <div class="sheet-head">
+      <h3>Add to plot</h3><div class="spacer"></div>
+      <button class="ico" data-close title="Close">
+        <svg class="i" viewBox="0 0 16 16"><path d="M4 4 12 12M12 4 4 12"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <div class="tabs">
+        <button id="tab-svg" class="active">SVG</button>
+        <button id="tab-photo">Plot photo</button>
+        <button id="tab-text">Text</button><button id="tab-block">Block text</button>
+        <button id="tab-gen">Program</button>
+        <button id="tab-cad">CAD</button>
+        <button id="tab-freehand">Freehand</button>
+      </div>
+
+      <div id="add-text-host" hidden></div>
+      <div id="pane-svg">
+        <label class="import-drop" for="svg-file"><span class="import-symbol">↥</span><strong>Choose your SVG files</strong><input type="file" id="svg-file" accept=".svg,image/svg+xml" multiple></label>
+        <details class="import-local"><summary>Import from this Mac</summary><div class="row"><input type="text" id="svg-path" placeholder="…or a path on this Mac"></div>
+        <button class="wide" id="btn-load-svg">Import SVG</button>
+</details>
+      </div>
+
+      <div id="pane-photo" style="display:none">
+        <label class="import-drop" for="photo-file"><span class="import-symbol" aria-hidden="true">↥</span><strong>Choose a photo</strong><span>HEIC · HEIF · JPEG · PNG · WebP</span><input type="file" id="photo-file" accept=".heic,.heif,.jpg,.jpeg,.png,.webp,image/heic,image/heif,image/jpeg,image/png,image/webp"></label>
+      </div>
+
+      <div id="pane-freehand" style="display:none">
+        <label for="freehand-parent">Draw on</label><select id="freehand-parent"></select>
+        <p class="sub">Draw with a finger, Pencil, or mouse. Use two fingers to pan and zoom.</p>
+        <button id="freehand-start" class="wide">Start drawing</button>
+      </div>
+      <div id="pane-cad" style="display:none">
+        <label class="import-drop" for="cad-file"><span class="import-symbol" aria-hidden="true">↥</span><strong>Choose a 3D model</strong><span>OBJ · STL</span><input type="file" id="cad-file"></label>
+        <div id="cad-import-status" role="status" class="sub"></div>
+      </div>
+
+      <div id="pane-gen" style="display:none">  <div id="programs-workspace" aria-label="Programs">
+    <div class="library-heading">
+      <div class="library-actions"><button id="btn-upload-program" >＋ Import Python</button><button id="btn-program-guide">Create a program ↗</button><input id="program-file" type="file" accept=".py,text/x-python" hidden></div>
+    </div>
+    <div class="library-toolbar"><label class="sr-only" for="program-search">Find a program</label><input type="search" id="program-search" placeholder="Find a program…"><button id="btn-program-refresh">↻ Refresh</button></div>
+    <div id="graph-program-cards"></div><div id="program-cards"></div>
+    
+  </div><div id="legacy-program-picker" hidden>
+        <div class="field"><label for="gen-pick">Program</label><select id="gen-pick"></select></div>
+        <div id="gen-desc" class="hint"></div>
+        <button class="wide" id="btn-gen-add" style="margin-top:.5rem">Add drawing</button>
+        <div class="grid2" style="margin-top:.5rem">
+          <button id="btn-gen-reload">Reload</button>
+          <button id="btn-gen-import">Copy into project</button>
+        </div>
+        <div class="hint" id="gen-where"></div>
+      </div></div>
+    </div>
+  </div>
+</div>
+
+<div id="sheet-cad-simplify" class="sheet">
+  <div class="box">
+    <div class="sheet-head"><h3>Simplify for plotting</h3><div class="spacer"></div>
+      <button data-close type="button" aria-label="Cancel model import" class="ico"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M4 12l8-8"/></svg></button>
+    </div>
+    <div class="cad-import-preview">
+      <svg id="cad-detail-view" viewBox="0 0 1 1" role="img" aria-label="Simplified model pen paths">
+        <path id="cad-detail-path" vector-effect="non-scaling-stroke"/>
+      </svg>
+      <div class="cad-import-zoom">
+        <button id="cad-detail-out" type="button" aria-label="Zoom out of model preview">−</button>
+        <button id="cad-detail-in" type="button" aria-label="Zoom into model preview">+</button>
+      </div>
+    </div>
+    <div class="cad-import-controls">
+      <div class="cad-range">
+        <label for="cad-detail-limit">Triangle budget</label><output id="cad-detail-value" for="cad-detail-limit"></output>
+        <input id="cad-detail-limit" type="range" min="100" max="40000" step="100" value="4000">
+      </div>
+      <div class="cad-import-result">
+        <span id="cad-detail-stats" role="status"></span>
+        <button id="cad-detail-confirm" type="button" class="solid" disabled>Add model</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="sheet-cad" class="sheet">
+  <div class="box">
+    <div class="sheet-head">
+      <h3>3D view</h3><span id="cad-name" class="sub"></span><div class="spacer"></div>
+      <button id="cad-apply" class="solid">Apply view</button>
+      <button class="ico" data-close aria-label="Close without applying"><svg class="i" viewBox="0 0 16 16"><path d="M4 4 12 12M12 4 4 12"/></svg></button>
+    </div>
+    <div class="cad-workspace">
+      <div class="cad-view">
+        <div class="cad-viewport" id="cad-viewport" aria-label="3D camera preview">
+          <svg id="cad-preview" role="img" aria-label="Projected pen paths"><path id="cad-preview-path" vector-effect="non-scaling-stroke"/></svg>
+          <span id="cad-status" role="status"></span>
+        </div>
+        <div class="cad-nav" role="group" aria-label="Camera movement">
+          <button id="cad-orbit" aria-pressed="true">Orbit</button><button id="cad-pan" aria-pressed="false">Pan</button>
+          <div class="spacer"></div><button id="cad-out" aria-label="Move camera farther">−</button><button id="cad-in" aria-label="Move camera closer">+</button>
+        </div>
+      </div>
+      <div id="cad-controls">
+        <div class="field"><label for="cad-preset">View</label>
+          <select id="cad-preset"><option value="custom" disabled>Custom</option><option value="iso">Isometric</option><option value="perspective">Perspective</option><option value="front">Front</option><option value="back">Back</option><option value="right">Right</option><option value="left">Left</option><option value="top">Top</option><option value="bottom">Bottom</option></select>
+        </div>
+        <div class="field"><label for="cad-style">Plot style</label><select id="cad-style"><option value="wireframe">Wireframe</option><option value="outline">Visible edges</option><option value="shaded">Shaded</option></select></div>
+        <details><summary>Camera</summary>
+          <div class="field"><label for="cad-projection">Projection</label><select id="cad-projection"><option value="orthographic">Orthographic</option><option value="perspective">Perspective</option></select></div>
+          <div id="cad-camera-controls"></div>
+          <details><summary>Camera target</summary><div id="cad-target-controls"></div></details>
+        </details>
+        <details id="cad-lighting"><summary>Lighting</summary><div id="cad-light-controls"></div></details>
+        <details id="cad-cut"><summary>Clipping plane</summary>
+          <label class="cad-check"><input type="checkbox" id="cad-clip_enabled">Enable clipping</label>
+          <div id="cad-clip-controls">
+            <div class="field"><label for="cad-clip_axis">Plane normal</label><select id="cad-clip_axis"><option value="x">X</option><option value="y">Y</option><option value="z">Z</option></select></div>
+            <div id="cad-plane-position"></div>
+            <label class="cad-check"><input type="checkbox" id="cad-clip_flip">Reverse side</label>
+          </div>
+        </details>
+      </div>
+    </div>
+  </div>
+</div>
+
+<dialog id="paper-photo-crop" aria-labelledby="paper-photo-title">
+  <strong id="paper-photo-title">Document corners</strong><p>Drag corners to the document edges. Pinch to zoom or drag the photo to pan.</p>
+  <svg id="paper-photo-source" aria-label="Document corner editor"></svg>
+  <div class="row"><button id="paper-photo-out" aria-label="Zoom out">−</button><button id="paper-photo-fit">Fit photo</button><button id="paper-photo-in" aria-label="Zoom in">+</button></div>
+  <label>Clockwise rotation <select id="paper-photo-angle"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></label>
+  <div class="row"><button id="paper-photo-cancel">Cancel</button><button id="paper-photo-done" class="solid">Done</button></div>
+</dialog>
+<dialog id="graph-program-form" aria-label="Graph program"></dialog>
+<button id="gp-pick-cancel" hidden>Cancel picking</button>
+<section id="visual-graph" aria-label="Graph editor" hidden>
+  <div id="vg-view" tabindex="0" aria-label="Graph workspace"><div id="vg-plane"><svg id="vg-wires" aria-hidden="true"></svg></div>
+    <div id="vg-selection-frame" hidden><button id="vg-selection-move" class="canvas-move-handle" aria-label="Move selection" title="Move selection"><svg viewBox="-19 -19 38 38" aria-hidden="true"><circle r="18"/><path fill="none" stroke-width="1.5"/></svg></button></div></div>
+  <div id="vg-safe-frame">
+  <header><button id="vg-close" aria-label="Close graph" aria-keyshortcuts="G" title="Close graph (G)">×</button><strong>Graph</strong>
+    <button id="vg-add" aria-label="Add component" title="Add component" aria-expanded="false" aria-controls="vg-picker"><svg class="canvas-add-icon" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="11" fill="none" vector-effect="non-scaling-stroke"/><path d="M13 20h14M20 13v14" fill="none" stroke="currentColor" stroke-width="2.5"/></svg></button>
+    <button id="vg-undo" aria-label="Undo graph edit" title="Undo graph edit" disabled><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2 2 6l4 4M2 6h7a4 4 0 0 1 0 8"/></svg></button>
+    <button id="vg-redo" aria-label="Redo graph edit" title="Redo graph edit" disabled><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m10 2 4 4-4 4m4-4H7a4 4 0 0 0 0 8"/></svg></button>
+    <button id="vg-fit" aria-keyshortcuts="F" aria-label="Fit graph" title="Fit graph (F)">Fit</button>
+    <button id="vg-expand" aria-label="Expand graph" title="Expand graph"><svg class="i expand-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2H2v4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg><svg class="i restore-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h4V2M10 2v4h4M14 10h-4v4M6 14v-4H2"/></svg></button></header>
+
+  <section id="vg-picker" aria-label="Component search" hidden><div class="vg-search-row"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="8" r="5"/><path d="m12 12 4 4"/></svg><input id="vg-search" type="search" placeholder="Find a component…" aria-label="Find a component" autocomplete="off"><button id="vg-picker-close" aria-label="Close component search">×</button></div><div id="vg-results"></div></section>
+  <div class="vg-overlays"><div id="vg-inspect" hidden></div>
+  <div id="vg-group-tools" role="region" aria-label="Graph groups" hidden></div>
+  <div id="vg-issues" aria-live="polite" aria-label="Graph issues" hidden></div>
+  <div id="vg-draft-review" hidden><span id="vg-draft-state">Showing saved ink</span><button id="vg-preview-draft" type="button">Preview draft</button><button id="vg-restore-saved" type="button">Restore saved graph</button></div>
+  <footer><output id="vg-status" aria-live="polite"></output><button id="vg-info" aria-label="Component details" title="Component details" aria-expanded="false" hidden>ⓘ</button>
+    <button id="vg-publish" aria-label="Save as program" title="Save as program">Save as…</button><button id="vg-enable" aria-pressed="true" aria-label="Pause graph" title="Pause graph">Ⅱ</button><button id="vg-save" aria-label="Save graph" title="Save graph"><svg class="vg-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h13l4 4v14H3V3z"/><path d="M7 3v6h9V3M7 21v-8h10v8"/></svg><span hidden>Save instance</span></button></footer></div></div>
+</section>
+<dialog id="freehand-editor" aria-label="Freehand drawing">
+  <canvas aria-label="Drawing surface"></canvas>
+  <svg id="freehand-selection" aria-hidden="true"></svg>
+  <div class="freehand-bar">
+    <div role="group" aria-label="Freehand tools"><button data-sketch-tool="draw">Draw</button><button data-sketch-tool="lasso">Lasso</button><button data-sketch-tool="marquee">Marquee</button></div>
+    <div role="group" aria-label="Selected strokes" id="freehand-actions" hidden><button id="freehand-proportions" aria-pressed="true">Lock proportions</button><button data-sketch-action="duplicate">Duplicate</button><button data-sketch-action="delete">Delete</button><button data-sketch-action="x" title="Reflect across the horizontal axis">Mirror X</button><button data-sketch-action="y" title="Reflect across the vertical axis">Mirror Y</button></div>
+    <button id="freehand-split" hidden>Assign to regions</button>
+    <div id="assignment-tools" role="group" aria-label="Assignment options" hidden>
+      <button id="assignment-reassign" disabled>Reassign</button><button id="assignment-auto">Reassign automatically</button>
+      <button id="assignment-merge">Keep as one drawing</button>
+    </div>
+    <button id="freehand-undo">Undo</button><button id="freehand-cancel">Cancel</button><button id="freehand-done" class="solid">Done</button></div>
+  <div id="assignment-destinations" aria-label="Stroke destinations" hidden></div>
+  <output id="freehand-message" aria-live="polite"></output>
+</dialog>
+
+
+<div id="sheet-project" class="sheet">
+  <div class="box">
+    <div class="sheet-head">
+      <h3>Projects</h3><div class="spacer"></div>
+      <button class="ico" data-close title="Close">
+        <svg class="i" viewBox="0 0 16 16"><path d="M4 4 12 12M12 4 4 12"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <div id="project-notes" class="warnbox" style="display:none"></div>
+      <div class="field"><label for="project-open">Open project</label><select id="project-open"></select></div>
+      <div class="grid2" style="margin-top:.5rem">
+        <button id="btn-project-rename">Rename</button>
+        <button id="btn-project-new">New</button>
+        <button id="btn-project-duplicate">Duplicate</button>
+        <button id="btn-project-save" hidden>Save</button>
+      </div>
+      <button id="project-graph" class="wide">Graph editor</button>
+      <button id="project-variables" class="wide">Project variables</button>
+      <button id="btn-project-delete" class="danger wide" style="margin-top:.5rem">Delete this project</button>
+      <p class="save-state">Saved automatically</p>
+    </div>
+  </div>
+</div>
+
+<div id="sheet-tiled" class="sheet"><div class="box">
+  <div class="sheet-head"><h3>Multi-position plot</h3><div class="spacer"></div><button id="tiled-canvas" type="button">Canvas</button><button data-close aria-label="Close">×</button></div>
+  <div class="sheet-body">
+    <div id="tiled-plan" hidden>
+      <div class="field"><label for="tiled-scope">What to plot</label><select id="tiled-scope"></select></div>
+      <p class="hint">Plan positions to register the sheet, then draw from a saved copy of these strokes.</p>
+      <details><summary>Placement tolerance</summary>
+        <div class="grid2"><div class="field"><label for="tiled-translation">Shift (mm)</label><input type="number" id="tiled-translation" min="0" step="any" value="8.9" required></div>
+        <div class="field"><label for="tiled-angle">Turn (degrees)</label><input type="number" id="tiled-angle" min="0" max="45" step="any" value="3" required></div></div>
+      </details>
+      <button class="solid wide" id="tiled-create">Plan positions</button>
+    </div>
+    <section id="tiled-job" hidden>
+      <div class="tiled-status"><strong id="tiled-pass"></strong><span id="tiled-position"></span></div>
+      <div id="tiled-map-wrap">
+        <svg id="tiled-map" role="img" aria-label="Plot positions and registration marks" viewBox="0 0 480 265"></svg>
+        <button type="button" id="tiled-map-scale" aria-label="Whole job view" aria-pressed="false" title="Show whole job">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7">
+            <path class="expand" d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/>
+            <path class="collapse" d="M9 3v6H3m12-6v6h6m0 6h-6v6m-6 0v-6H3"/>
+          </svg>
+        </button>
+      </div>
+      <div id="tiled-map-nav" aria-label="Position preview">
+        <button id="tiled-prev" aria-label="Preview previous position">‹</button>
+        <output id="tiled-map-label" aria-live="polite"></output>
+        <button id="tiled-next" aria-label="Preview next position">›</button>
+        <button id="tiled-live" hidden>Current position</button>
+      </div>
+      <div class="tiled-status tiled-progress"><label for="tiled-progress">Ink completed</label><progress id="tiled-progress" max="1"></progress><output id="tiled-percentage" for="tiled-progress"></output></div>
+      <p id="tiled-instruction" aria-live="polite"></p>
+      <output id="tiled-fit" hidden></output>
+      <p id="tiled-marks-note" hidden></p>
+      <p id="tiled-issue" class="warnbox" hidden></p>
+      <div id="tiled-measure" hidden>
+        <div class="field"><label for="tiled-mark">Registration mark</label><select id="tiled-mark"></select></div>
+        <output id="tiled-tip"></output>
+        <div id="tiled-jog"></div>
+      </div>
+      <div id="tiled-recovery" hidden>
+        <div class="field"><label for="tiled-recovery-unit">Measure confirmed ink by</label><select id="tiled-recovery-unit"><option value="distance">Pen-down distance</option><option value="count">Whole strokes and dots</option></select></div>
+        <label for="tiled-extent">Last confirmed point along the interrupted batch</label>
+        <input id="tiled-extent" type="range" min="0" value="0" step="any">
+        <div class="field"><label id="tiled-length-caption" for="tiled-length">Completed pen-down distance (mm)</label><input id="tiled-length" type="number" min="0" step="any" required></div>
+      </div>
+      <div id="tiled-commands"></div>
+      <details id="tiled-job-options"><summary>Job options</summary><button id="tiled-discard" class="danger">Discard saved job</button></details>
+    </section>
+    <p id="tiled-error" role="alert" hidden></p>
+  </div>
+</div></div>
+
+<div id="sheet-layout" class="sheet"><div class="box">
+  <div class="sheet-head"><h3 id="layout-heading">Add collection</h3><div class="spacer"></div><button data-close aria-label="Close">×</button></div>
+  <div class="sheet-body"><div id="net-gallery" role="group" aria-label="Folding nets" hidden></div><div class="field"><label for="layout-template">Collection</label><select id="layout-template"></select></div>
+  <p class="hint" id="layout-empty" hidden>No saved collections yet.</p>
+  <div class="field" id="layout-size-field"><label for="layout-size">Face edge length (in)</label><input id="layout-size" type="number" min="0.05" max="1000" step="any" value="1"></div>
+  <div id="layout-guide-field" role="group" aria-label="Plotted lines">
+    <label><input id="layout-border" type="checkbox">Draw outer border</label>
+    <label><input id="layout-folds" type="checkbox">Draw fold lines</label>
+    <label><input id="layout-tabs" type="checkbox">Glue tabs</label>
+  </div>
+  <div id="collection-manage" hidden><button id="collection-rename">Rename</button><button id="collection-update">Replace with selection</button><button id="collection-delete" class="danger">Delete</button></div>
+  <button id="layout-insert" class="wide solid">Add collection</button></div></div></div>
+<dialog id="display-calibration" aria-labelledby="display-calibration-title" aria-describedby="card-instructions">
+  <form>
+    <header><h3 id="display-calibration-title">Calibrate this display</h3>
+      <p id="card-instructions">Hold a bank card horizontally beside either edge. Drag the lines to match its top and bottom edges.</p>
+    </header>
+    <div id="card-guides">
+      <button type="button" role="slider" aria-label="Top guide" aria-orientation="vertical"><span>Top</span></button>
+      <button type="button" role="slider" aria-label="Bottom guide" aria-orientation="vertical"><span>Bottom</span></button>
+    </div>
+    <footer><button type="button" id="cancel-display-calibration">Cancel</button>
+      <button type="submit">Use actual size</button></footer>
+  </form>
+</dialog>
+<div id="sheet-parameter-group" class="sheet"><div class="box"><div class="sheet-head"><h3>Parameter group</h3><div class="spacer"></div><button data-close aria-label="Close">✕</button></div>
+<div class="sheet-body"><label class="field">Group name<input id="pg-name" maxlength="80"></label>
+<div id="pg-members"></div><label class="field">Control<select id="pg-kind"><option value="slider">Slider</option><option value="text">Text input</option><option value="xy">XY pad</option></select></label>
+<div id="pg-axes"></div><button id="pg-add-input">Add control</button>
+<div id="pg-feedback" role="status" aria-live="polite"></div>
+<div class="row"><button id="pg-save" class="solid">Save group</button><button id="pg-delete" class="danger">Delete group</button></div>
+</div></div></div>
+<div id="sheet-settings" class="sheet">
+  <div class="box">
+    <div class="sheet-head">
+      <h3>Settings</h3><span id="settings-version" class="sub mono"></span><div class="spacer"></div>
+      <button class="ico" data-close title="Close" aria-label="Close settings"><span class="shortcut" aria-hidden="true"><kbd>[Esc]</kbd> Close</span>
+        <svg class="i" viewBox="0 0 16 16"><path d="M4 4 12 12M12 4 4 12"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <fieldset class="terminal-frame settings-section">
+        <legend>Workspace</legend>
+        <div class="settings-fields">
+          <div class="field"><label for="set-scroll-input">Scroll input</label>
+            <select id="set-scroll-input">
+              <option value="auto">Automatic</option>
+              <option value="mouse">Mouse wheel · zoom</option>
+              <option value="trackpad">Trackpad · pan</option>
+            </select>
+          </div>
+          <div class="field"><label for="set-theme">Appearance</label>
+            <select id="set-theme">
+              <option value="system">System</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+              <option value="dark-oled">White on Black</option>
+              <optgroup label="Color accents">
+                <option value="dark-aurora">Aurora</option>
+                <option value="dark-cinder">Cinder</option>
+                <option value="dark-blacklight">Blacklight</option>
+                <option value="dark-afterburn">Afterburn</option>
+                <option value="dark-deep-sea">Deep Sea</option>
+                <option value="cobalt-print">Cobalt Print</option>
+              </optgroup>
+              <optgroup label="Neon · Blue &amp; violet">
+                <option value="dark-neon-night-ferry">Night Ferry</option>
+                <option value="dark-neon-ultraviolet">Ultraviolet</option>
+                <option value="dark-neon-blue-hour">Blue Hour</option>
+                <option value="dark-neon-moon-jelly">Moon Jelly</option>
+                <option value="dark-neon-cold-front">Cold Front</option>
+              </optgroup>
+              <optgroup label="Neon · Green &amp; teal">
+                <option value="dark-neon-mangrove">Mangrove</option>
+                <option value="dark-neon-patina">Patina</option>
+                <option value="dark-neon-deep-current">Deep Current</option>
+                <option value="dark-neon-firefly">Firefly</option>
+                <option value="dark-neon-malachite">Malachite</option>
+              </optgroup>
+              <optgroup label="Neon · Red &amp; amber">
+                <option value="dark-neon-cherry-cola">Cherry Cola</option>
+                <option value="dark-neon-copperline">Copperline</option>
+                <option value="dark-neon-blood-orange">Blood Orange</option>
+                <option value="dark-neon-saffron">Saffron</option>
+                <option value="dark-neon-mulberry">Mulberry</option>
+              </optgroup>
+              <optgroup label="Retro · Dark">
+                <option value="dark-amber">Amber Terminal</option>
+                <option value="dark-commodore">Commodore Blue</option>
+                <option value="dark-vector">Vector CRT</option>
+                <option value="dark-cga">CGA Arcade</option>
+                <option value="dark-vfd">Vacuum Fluorescent</option>
+                <option value="dark-ember">Darkroom Red</option>
+                <option value="dark-midnight">Midnight Synth</option>
+                <option value="dark-videotex">Videotex</option>
+              </optgroup>
+              <optgroup label="Retro · Light">
+                <option value="handheld">Handheld Green</option>
+                <option value="classic-mac">Platinum Desktop</option>
+                <option value="riso">Risograph</option>
+                <option value="blueprint">Drafting Table</option>
+                <option value="mint">Soda Fountain</option>
+                <option value="sandstone">Desert Modern</option>
+                <option value="lavender">Lavender Disk</option>
+              </optgroup>
+            </select>
+          </div>
+          <div class="field"><label for="set-opening-view">Canvas view on open</label>
+            <select id="set-opening-view">
+              <option value="contents" selected>Fit all canvas contents</option>
+              <option value="bed">Fit drawing area</option>
+            </select>
+          </div>
+          <div class="grid2" role="group" aria-label="Paper grid alignment">
+            <div class="field"><label for="set-grid-x">Grid alignment X</label>
+              <select id="set-grid-x"><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select>
+            </div>
+            <div class="field"><label for="set-grid-y">Grid alignment Y</label>
+              <select id="set-grid-y"><option value="top">Top</option><option value="center">Center</option><option value="bottom">Bottom</option></select>
+            </div>
+          </div>
+        </div>
+      </fieldset>
+      <fieldset class="terminal-frame settings-section">
+        <legend>Plotter</legend>
+        <div class="settings-fields">
+          <div class="field"><label for="set-stroke_width_mm">Stroke width (mm)</label>
+            <input type="number" id="set-stroke_width_mm" inputmode="decimal" min="0.01" step="any" required>
+          </div>
+          <div class="grid2">
+            <div class="field"><label for="set-speed_pendown">Drawing speed (%)</label><input type="number" id="set-speed_pendown" min="1" max="110"></div>
+            <div class="field"><label for="set-speed_penup">Travel speed (%)</label><input type="number" id="set-speed_penup" min="1" max="110"></div>
+            <div class="field"><label for="set-pen_pos_down">Pen down height</label><input type="number" id="set-pen_pos_down" min="0" max="100"></div>
+            <div class="field"><label for="set-pen_pos_up">Pen up height</label><input type="number" id="set-pen_pos_up" min="0" max="100"></div>
+          </div>
+        </div>
+      </fieldset>
+      <details class="settings-advanced">
+        <summary class="sub">Advanced machine settings</summary>
+        <div class="settings-fields">
+          <div class="field"><label for="set-accel">Acceleration</label><input type="number" id="set-accel" min="1" max="100"></div>
+          <div class="field"><label for="set-pen_rate_raise">Pen raise rate</label><input type="number" id="set-pen_rate_raise" min="1" max="100"></div>
+          <div class="field"><label for="set-pen_rate_lower">Pen lower rate</label><input type="number" id="set-pen_rate_lower" min="1" max="100"></div>
+          <div class="field"><label for="set-reordering">Join nearby endpoints</label>
+            <select id="set-reordering">
+              <option value="0">On</option><option value="4">Off</option>
+            </select>
+          </div>
+          <div class="field"><label for="set-model">Model</label>
+            <select id="set-model">
+              <option value="1">V2 / V3 / SE-A4</option>
+              <option value="2">V3/A3 or SE/A3</option>
+              <option value="3">V3 XLX</option>
+              <option value="4">MiniKit</option>
+              <option value="5">SE/A1</option>
+              <option value="6">SE/A2</option>
+              <option value="7">V3/B6</option>
+            </select>
+          </div>
+        </div>
+      </details>
+    </div>
+  </div>
+</div>
+
+<div id="sheet-program-guide" class="sheet"><div class="box"><div class="sheet-head"><h3>Make a drawing program</h3><div class="spacer"></div><button data-close aria-label="Close">✕</button></div><div class="sheet-body"><p class="prose">A program is a Python file with a <code>generate(p, ctx)</code> function. Return lines of points; Poiesis handles the controls, placement, preview, and plotting.</p><ol class="guide-steps"><li>Download the starter or give the brief below to your coding assistant.</li><li>Edit the Python file. Declare controls in <code>PARAMS</code>.</li><li>Choose Add → Program → Import Python, then add the drawing. Select it in Contents to edit its controls.</li></ol><pre id="program-brief">Create a Poiesis Python drawing program. Declare NAME, DESCRIPTION, SPACE = "fitted" and PARAMS (key, type, label, default; numeric min/max/step). Implement generate(p, ctx) returning a list of polylines of finite (x,y) pairs in a 0..1 square, y downward. Types: float, int, bool, choice, string, seed. Use ctx.rng for reproducible randomness. No hardware calls. For paper-aware drawing use SPACE = "area-local" and ctx.width / ctx.height in inches.</pre><div class="grid2"><a class="button-link" href="/api/programs/starter" download="my_program.py">Download starter ↓</a><button id="btn-copy-brief">Copy coding brief</button></div><p class="hint">Shared programs are available to every project. Imported programs belong to this project and travel with its copy. A program can import its own Python helpers.</p><a class="button-link" href="/api/programs/guide" target="_blank">Full Python guide ↗</a></div></div></div>
+<script type="module" src="/static/app.js"></script>
+</body>
+</html>

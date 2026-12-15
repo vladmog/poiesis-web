@@ -1,0 +1,30 @@
+name: Publish Poiesis Web
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: node --test tests/browser-plotter.test.mjs
+      - run: python frontend/build.py dist/frontend "${GITHUB_REPOSITORY#*/}"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/frontend
+      - id: publish
+        uses: actions/deploy-pages@v4

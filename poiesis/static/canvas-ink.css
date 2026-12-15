@@ -1,0 +1,99 @@
+/* Paper and pen represent physical materials in either interface theme. */
+#preview {
+  --sheet: var(--paper);
+  --plot-ink: var(--ink);
+  --guide: #565653;
+  --faint-guide: #747470;
+  --grid-line: #c5c5bf;
+}
+
+#preview .simulation-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  width: 100%;
+  height: 100%;
+}
+
+#preview .paper { fill: var(--sheet); stroke: var(--faint-guide); }
+/* Composite all pen strokes together. In Dark their silhouette subtracts
+   from the paper or bed beneath it, including where strokes cross a sheet
+   edge. Crossings within the drawing stay solid. */
+:root:is([data-theme="dark"], [data-theme^="dark-"]) #preview > .stage:not(.crop-stage) > svg {
+  background: var(--stage);
+  isolation: isolate;
+}
+:root:is([data-theme="dark"], [data-theme^="dark-"]) #preview :is(.drawing-layer, .simulation-overlay, .plotter-reference,
+    .canvas-selection, .canvas-new-region, .canvas-resize-frame, .canvas-reference,
+    .area, .area-label, .corner-dot, .stage-scene > .pen) {
+  --plot-ink: #fff;
+  --sheet: #000;
+  --guide: #a9a9ac;
+  mix-blend-mode: difference;
+}
+/* Keep the machine accent true to the palette, including over colored paper. */
+:root:is([data-theme^="dark-neon-"],[data-theme="dark-aurora"],[data-theme="dark-cinder"],[data-theme="dark-blacklight"],[data-theme="dark-afterburn"],[data-theme="dark-deep-sea"]) #preview {
+  & .plotter-layer > .plotter-reference {color:var(--accent);mix-blend-mode:normal}
+  & .plotter-rail {fill:color-mix(in srgb,var(--accent) 35%,var(--stage))}
+  & .plotter-home {fill:var(--accent)}
+  & .machine-bounds {stroke:color-mix(in srgb,var(--accent) 55%,var(--stage))}
+}
+#preview .artwork.paper-muted :is(.art-stroke,.program-border) { opacity: .38; }
+#preview .crop-stage { background: var(--sheet); }
+#preview .ink, #preview .quad, #preview .crop-ink { stroke: var(--plot-ink); }
+#preview .crop-ghost { stroke: var(--faint-guide); }
+#preview .grid { stroke: var(--grid-line); opacity: 1; }
+#preview .travel { stroke: var(--faint-guide); }
+
+#preview .machine-bounds { stroke: var(--faint-guide); opacity: 1; }
+#preview .plotter-reference { color: var(--dim); opacity: 1; }
+#preview .plotter-rail { fill: var(--ghost); }
+#preview .plotter-label-bg, #preview .plotter-motor, #preview .plotter-rail { rx: 0; }
+#preview .plotter-label, #preview .area-label, #preview text.crop-handle {
+  font-family: var(--mono);
+}
+
+#preview .area { stroke: var(--guide); }
+#preview .area-label { fill: var(--guide); }
+#preview .area.sel, #preview .area.bad { stroke: var(--plot-ink); }
+#preview .area-label.sel, #preview .area-label.bad { fill: var(--plot-ink); }
+#preview .area.bad { stroke-dasharray: .09 .035 .02 .035; }
+#preview .area-label.bad { text-decoration: underline double; }
+#preview .corner-dot { fill: var(--plot-ink); }
+
+#preview .canvas-selection, #preview .canvas-resize-frame, #preview .canvas-reference,
+#preview .canvas-new-region, #preview .crop-outline, #preview .crop-outline.bad {
+  stroke: var(--plot-ink);
+}
+#preview .canvas-new-region { fill: var(--plot-ink); fill-opacity: .14; }
+#preview .canvas-move-handle circle, #preview .canvas-resize-handle .resize-dot {
+  fill: var(--plot-ink);
+  stroke: var(--sheet);
+}
+#preview .canvas-move-handle path { stroke: var(--sheet); }
+#preview .canvas-resize-handle:focus .resize-dot {
+  fill: var(--sheet);
+  stroke: var(--plot-ink);
+}
+#preview .crop-handle, #preview .crop-handle.bad { fill: var(--plot-ink); }
+#preview .crop-outline.bad { stroke-dasharray: none; }
+#preview circle.crop-handle.bad {
+  fill: var(--sheet);
+  stroke: var(--plot-ink);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+#preview text.crop-handle.bad { text-decoration: underline double; }
+
+/* The raised pen is hollow. A filled center survives over completed strokes. */
+#preview .pen { stroke: var(--guide); }
+#preview .simulated-pen { transform-box: fill-box; transform-origin: center; }
+#preview .pen.down { stroke: var(--plot-ink); }
+#preview .pen.down circle { fill: var(--plot-ink); stroke: var(--sheet); }
+
+#preview .selection-marquee {fill:#888;fill-opacity:.15;stroke:#888;stroke-width:1.5;stroke-dasharray:5 3}
+
+#preview .canvas-rotate-handle {cursor:grab;touch-action:none;user-select:none;-webkit-touch-callout:none}
+#preview .canvas-rotate-handle:active {cursor:grabbing}
+#preview .canvas-rotate-handle .rotate-dot {fill:var(--plot-ink);stroke:var(--sheet)}
+#preview .canvas-rotate-handle path {stroke:var(--sheet)}

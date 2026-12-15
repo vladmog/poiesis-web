@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Create and revise editable Poiesis compositions over the public Studio API."""
+import argparse
+import base64
+import json
+import os
+from pathlib import Path
+import sys
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote, urlsplit
+from urllib.request import Request, urlopen
+
+
+def read_manifest(filename):
+    if filename == "-":
+        doc = json.load(sys.stdin)
+        directory = Path.cwd()
+    else:
+        path = Path(filename)
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        directory = path.parent
+    if not isinstance(doc, dict):
+        raise ValueError("The manifest must be a JSON object")
+
+    # Local file inputs are expanded here. Studio receives the source content.
+    for element in doc.get("elements", []):
+        source = element.get("source") if isinstance(element, dict) else None
+        if not isinstance(source, dict) or "file" not in source:
+            continue
+        source_type = source.get("type")
+        field = {"svg": "svg", "text": "text", "photo": "data_base64", "cad": "data_base64"}.get(source_type)
+        if not field or field in source:
+            raise ValueError("Use file as the content of a text, SVG, photo, or CAD source")
+        path = directory / source.pop("file")
+        if source_type == "cad":
+            extension = path.suffix.lower().lstrip(".")
+            if extension not in {"obj", "stl"} or source.get("format", extension) != extension:
+                raise ValueError("Choose an OBJ or STL file with a matching CAD format")
+            source["format"] = extension
+        if source_type in {"photo", "cad"}:
+            source[field] = base64.b64encode(path.read_bytes()).decode("ascii")
+        else:
+            source[field] = path.read_text(encoding="utf-8")
+    return doc
+
+
+def request(url, route, body=None, method=None):
+    if urlsplit(url).scheme not in ("http", "https"):
+        raise ValueError("Use an http:// or https:// Studio URL")
+    data = json.dumps(body, allow_nan=False).encode() if body is not None else None
+    req = Request(url.rstrip("/") + route, data=data, method=method, headers={"Content-Type": "application/json"})
+    with urlopen(req, timeout=180) as response:
+        return json.load(response)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    actions = {
+        "projects": "List projects and the open project's slug",
+        "create": "Create a project in the background, or reuse its existing slug",
+        "install-program": "Install a local Python drawing program in the named project",
+        "programs": "List drawing programs and parameters available in the target project",
+        "schema": "Print the composition manifest JSON Schema",
+        "geometry": "Read artwork or member source geometry and crop in inches",
+        "inspect": "Read the project's areas, artwork, stable keys and revision",
+        "preview": "Calculate a proposed composition and its plotted paths",
+        "apply": "Save the proposed composition as a single edit",
+    }
+    for name, description in actions.items():
+        sub = commands.add_parser(name, description=description, help=description)
+        sub.add_argument("--url", default=os.getenv("POIESIS_URL", "http://127.0.0.1:8710"),
+                         help="Studio base URL (default: POIESIS_URL or localhost port 8710)")
+        if name in ("create", "install-program", "programs", "geometry", "inspect", "preview", "apply"):
+            sub.add_argument("--project", required=True, metavar="SLUG", help="Target project slug from 'projects'")
+        if name == "install-program":
+            sub.add_argument("file", type=Path, help="Program .py file; the filename supplies its ID")
+        if name == "geometry":
+            sub.add_argument("artwork", help="Artwork key or native ID")
+            sub.add_argument("--member", help="Read one source file in a merged SVG")
+        if name == "create":
+            sub.add_argument("--name", help="Display name for a new project")
+        if name in ("preview", "apply"):
+            sub.add_argument("manifest", metavar="FILE", help="JSON manifest, or - for stdin")
+            sub.add_argument("--revision", help="Expected document revision from inspect or preview")
+        if name == "preview":
+            sub.add_argument("--svg", metavar="FILE", help="Write the full plot preview to an SVG file")
+            sub.add_argument("--full", action="store_true", help="Include proposed area geometry, pen paths, and SVG in stdout")
+    args = parser.parse_args()
+    routes = {"projects": "/api/projects", "schema": "/api/integration/composition/schema"}
+    if args.command in routes:
+        result = request(args.url, routes[args.command])
+    elif args.command == "create":
+        result = request(args.url, "/api/projects/" + quote(args.project, safe=""),
+                         {"name": args.name} if args.name else {}, method="PUT")
+    else:
+        route = "/api/projects/" + quote(args.project, safe="") + "/composition"
+        if args.command == "programs":
+            result = request(args.url, route + "/programs")
+        elif args.command == "install-program":
+            if args.file.suffix != ".py":
+                raise ValueError("Choose a Python program with a .py filename")
+            with args.file.open("rb") as file:
+                raw = file.read(256_001)
+            if len(raw) > 256_000:
+                raise ValueError("Program exceeds the 256 KB upload limit")
+            result = request(args.url, route + "/programs/" + quote(args.file.stem, safe=""),
+                             {"source": raw.decode("utf-8-sig")}, method="PUT")
+        elif args.command == "geometry":
+            path = route + "/geometry/" + quote(args.artwork, safe="")
+            if args.member:
+                path += "?member=" + quote(args.member, safe="")
+            result = request(args.url, path)
+        elif args.command == "inspect":
+            result = request(args.url, route)
+        else:
+            manifest = read_manifest(args.manifest)
+            if args.revision:
+                if manifest.get("base_revision") not in (None, args.revision):
+                    raise ValueError("--revision disagrees with base_revision in the manifest")
+                manifest["base_revision"] = args.revision
+            result = request(args.url, route + "/" + args.command, manifest)
+            if args.command == "preview":
+                if args.svg:
+                    Path(args.svg).write_text(result["svg"], encoding="utf-8")
+                if not args.full:
+                    plan = result.pop("plan")
+                    result.pop("svg")
+                    result.pop("areas", None)
+                    result.pop("artworks", None)
+                    result["preview"] = {"in_bounds": plan["bounds"]["ok"],
+                                         "overflow_in": plan["bounds"]["overflow_in"],
+                                         "pieces": len(plan["pieces"]), "paths": len(plan["polylines"])}
+                    if not plan["bounds"]["ok"] and all("plot_path_count" in p for p in plan["pieces"]):
+                        outside = [p for p in plan["pieces"] if not p["in_bounds"]]
+                        result["preview"]["clipped_artworks"] = [p["artwork"] for p in outside if p["plot_path_count"]]
+                        result["preview"]["skipped_artworks"] = [p["artwork"] for p in outside if not p["plot_path_count"]]
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except HTTPError as exc:
+        try:
+            detail = json.load(exc).get("detail", exc.reason)
+            if isinstance(detail, list):
+                detail = [{"loc": e.get("loc"), "msg": e.get("msg")} for e in detail if isinstance(e, dict)]
+        except (UnicodeDecodeError, ValueError):
+            detail = str(exc.reason)
+        print(json.dumps({"status": exc.code, "error": detail}, ensure_ascii=False), file=sys.stderr)
+        sys.exit(1)
+    except (OSError, ValueError, TypeError, URLError) as exc:
+        print(json.dumps({"error": str(exc)}), file=sys.stderr)
+        sys.exit(1)

@@ -1,0 +1,46 @@
+.photo-controls {display:none}
+body[data-art-kind=photo] .photo-controls {display:grid;gap:var(--field-spacing)}
+.photo-controls .field {margin:0}
+#photo-placement {margin-top:var(--field-spacing)}
+#photo-parameters {display:grid;gap:var(--field-spacing)}
+.photo-knob {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:8px;row-gap:var(--label-gap)}
+.photo-knob output {font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+.photo-knob input {grid-column:1/-1;width:100%;min-width:0;height:32px;margin:0;accent-color:var(--accent);touch-action:pan-y}
+.photo-frame-actions {display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.photo-frame-actions button {flex:1 1 100px}
+#photo-reframe[aria-pressed=true] {border-color:var(--accent);color:var(--accent);background:var(--wash)}
+@media (hover:none) {#photo-reframe[aria-pressed=false]:hover {background:var(--control);color:var(--fg);border-color:var(--border)}}
+#photo-frame-done {position:absolute;left:12px;bottom:12px;z-index:3;background:var(--accent);border:1px solid var(--accent);color:var(--on-accent);min-height:44px}
+body[data-photo-framing=true] :is(#canvas-transform-bar,.canvas-manipulation) {display:none!important}
+body[data-photo-framing=true] #preview,body[data-photo-framing=true] #preview * {cursor:move;touch-action:none}
+#pane-photo .import-drop:focus-within {outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:500px) {
+  #sheet-art .tabs {gap:4px}
+  #sheet-art .tabs button {min-width:0;padding-inline:4px}
+  .photo-knob input {height:36px}
+}
+
+/* Preserve direct typing in the left portion; the arrow marks the drag target. */
+input[type="number"]:not([readonly]) {
+  appearance: textfield;
+  -moz-appearance: textfield;
+  touch-action: pan-y;
+  padding-right: 28px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='16' viewBox='0 0 18 16'%3E%3Cpath d='M2 8h14M6 4 2 8l4 4m6-8 4 4-4 4' fill='none' stroke='%23888888' stroke-width='1.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 5px center;
+}
+input[type="number"]::-webkit-inner-spin-button { -webkit-appearance:none; }
+.spiral-picker { margin-block:.4rem; }
+.spiral-pad {
+  display:block; position:relative; overflow:hidden; width:100%; height:96px;
+  border:1px solid currentColor; background-color:var(--panel); cursor:crosshair;
+  touch-action:none; user-select:none; background-repeat:no-repeat;
+}
+.spiral-pad > span { position:absolute; inset:0; display:grid; place-content:center; white-space:pre-wrap; overflow:hidden; font:normal 20px Helvetica, sans-serif; text-transform:none; pointer-events:none; }
+.spiral-pad::after {content:'+';display:grid;place-content:center;position:absolute;
+  left:var(--pick-x,50%);top:var(--pick-y,50%);transform:translate(-50%,-50%);
+  width:18px;height:18px;border:1px solid #fff;border-radius:50%;background:#111;color:white;
+  font:16px/1 sans-serif;pointer-events:none;}
+body.picking-spiral-center #preview,body.picking-spiral-center #preview * {cursor:crosshair}
+.spiral-picker > button {margin-block-start:.25rem}

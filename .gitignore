@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+.env*
+projects/
+profiles/
+data/*
+!data/fonts/
+*.sqlite*
+*.log
+
+dist/
