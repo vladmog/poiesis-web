@@ -71,10 +71,36 @@ const path = require('node:path');
     await waitForStatus(st=>!st.busy);
     await page.evaluate(()=>call('disconnect','POST'));
     await page.reload();await page.waitForSelector('body[data-ready=true]');
+    const hit=page.locator('.artwork .art-hit').last();
+    await hit.waitFor({state:'attached'});
+    const point=await hit.evaluate(el=>{
+      const p=el.getPointAtLength(el.getTotalLength()/4).matrixTransform(el.getScreenCTM());
+      return {x:p.x,y:p.y};
+    });
+    await page.mouse.move(point.x,point.y);
+    assert(await page.evaluate(({x,y})=>!!document.elementFromPoint(x,y)?.closest('.artwork'),point));
+    const view=page.locator('#preview .stage > svg').first(), beforePan=await view.getAttribute('viewBox');
+    await page.mouse.down({button:'right'});
+    await page.mouse.move(point.x+35,point.y+20,{steps:4});
+    assert.notEqual(await view.getAttribute('viewBox'),beforePan);
+    assert.equal(await page.evaluate(()=>!!document.activeElement.closest('.artwork')),false);
+    await page.mouse.up({button:'right'});
     if(await page.locator('body').getAttribute('data-workspace')!=='plot')await page.click('#btn-review-plot');
+    for(const [key,value] of [['pen_pos_up','71'],['pen_pos_down','27']]){
+      const saved=page.waitForResponse(r=>r.url().endsWith('/api/settings') && r.request().method()==='PUT');
+      const field=page.locator('#plot-'+key);
+      await field.fill(value);await field.press('Tab');assert((await saved).ok());
+      await page.waitForFunction(([key,value])=>document.getElementById('set-'+key).value===value,[key,value]);
+    }
+    await page.reload();await page.waitForSelector('body[data-ready=true]');
+    if(await page.locator('body').getAttribute('data-workspace')!=='plot')await page.click('#btn-review-plot');
+    assert.equal(await page.inputValue('#plot-pen_pos_up'),'71');
+    assert.equal(await page.inputValue('#plot-pen_pos_down'),'27');
     await page.click('#usb-connect');
     await waitForStatus(st=>st.target==='plotter');
     const machine=await page.evaluate(async()=>{
+      if(!commands.includes('SC,4,22618') || !commands.includes('SC,5,14709'))
+        throw Error('USB pen heights do not match the saved Plot fields');
       const power=()=>commands.filter(c=>c.startsWith('EM,'));
       const connected=await call('status');
       if(connected.motors_on || !connected.automatic_motor_release || boardMotors!==0 || commands.at(-1)!=='QE' || power().includes('EM,1,1'))

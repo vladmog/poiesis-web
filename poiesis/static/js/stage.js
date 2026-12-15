@@ -489,9 +489,9 @@ function startPan(ev) {
   discardTap();
   let kind=ev.button===2?'pan':canSelect?'marquee':'idle';
   if(touch)kind=doubleTap?'choose-direction':'pan';
-  // A mouse marquee owns the drag from the initial press, before WebKit
-  // can start a native document selection on the SVG.
-  if(kind==='marquee' && ev.pointerType==='mouse')ev.preventDefault();
+  // Mouse drags belong to the canvas. Native selection or pointer focus on
+  // the underlying SVG artwork can paint an inch-scaled outline during pan.
+  if(ev.pointerType==='mouse' && (kind==='marquee' || kind==='pan'))ev.preventDefault();
   drag = {kind, doubleTap, tapStart:touch && canSelect && !doubleTap ? ev.timeStamp : null,
     pointerId:ev.pointerId, from, start:from, target:svg, additive:ev.shiftKey};
   svg.addEventListener('pointermove', onMove);

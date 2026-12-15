@@ -38,6 +38,7 @@
   & .plotter-home {fill:var(--accent)}
   & .machine-bounds {stroke:color-mix(in srgb,var(--accent) 55%,var(--stage))}
 }
+#preview .stage svg [tabindex]:focus:not(:focus-visible) { outline: none; }
 #preview .artwork.paper-muted :is(.art-stroke,.program-border) { opacity: .38; }
 #preview .crop-stage { background: var(--sheet); }
 #preview .ink, #preview .quad, #preview .crop-ink { stroke: var(--plot-ink); }

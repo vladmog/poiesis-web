@@ -958,7 +958,8 @@ body[data-mode=plotting][data-workspace=compose] :is(#inspector,#rail) .panel-he
 
 .canvas-move-handle,.canvas-move-handle * {touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 
-#optimize-controls,#tiled-open {display:none}
+#optimize-controls,#tiled-open,#plot-pen-heights {display:none}
+body[data-workspace=plot] #plot-pen-heights {display:grid;margin-bottom:var(--field-spacing)}
 body[data-workspace=plot] #optimize-controls {display:grid;gap:var(--label-gap);margin-bottom:var(--field-spacing)}
 #optimize-result:empty {display:none}
 body[data-workspace=plot] #tiled-open {display:block;margin-bottom:var(--field-spacing)}

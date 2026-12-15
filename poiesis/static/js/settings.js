@@ -4,7 +4,8 @@ import { $, api, guard, text } from './api.js';
 import { setScrollInput } from './navigation-gestures.js';
 import { setState, state } from './store.js';
 
-const IDS = ['speed_pendown', 'speed_penup', 'pen_pos_down', 'pen_pos_up',
+const PEN_HEIGHTS = ['pen_pos_up', 'pen_pos_down'];
+const IDS = ['speed_pendown', 'speed_penup', ...PEN_HEIGHTS,
              'penlift', 'accel', 'pen_rate_raise', 'pen_rate_lower', 'reordering'];
 
 // Kept in localStorage, not in the server's settings: it describes the room the
@@ -47,6 +48,11 @@ export function render() {
   for (const k of IDS) {
     const node = $('set-' + k);
     if (node && document.activeElement !== node) node.value = k==='reordering' ? ([3,4].includes(s[k])?4:0) : s[k];
+  }
+  for (const key of PEN_HEIGHTS) {
+    const field = $('plot-' + key);
+    if (document.activeElement !== field) field.value = s[key];
+    field.disabled = !!state.status?.busy;
   }
   const width=$('set-stroke_width_mm');
   if (document.activeElement!==width) width.value=s.stroke_width_mm ?? 0.3;
@@ -109,23 +115,16 @@ export function wire(opts = {}) {
     setState({settings:s});
   });
 
-  const save = () => guard(async () => {
-    const body = {};
-    for (const k of IDS) {
-      const node = $('set-' + k);
-      if (node) body[k] = Number(node.value);
-    }
-    if ($('set-model')) body.model = Number($('set-model').value);
-    const s = await api('/api/settings', 'PUT', body);
-    setState({ settings: s });
-    if (opts.onChanged) opts.onChanged();
-  });
-
-  for (const k of IDS) {
-    const node = $('set-' + k);
-    if (node) node.onchange = save;
+  function wireSetting(field, key) {
+    field.onchange = () => guard(async () => {
+      if (!field.reportValidity() || field.value === '') return;
+      const saved = await api('/api/settings', 'PUT', { [key]: Number(field.value) });
+      setState({ settings: saved });
+      opts.onChanged?.();
+    });
   }
-  if ($('set-model')) $('set-model').onchange = save;
+  for (const key of [...IDS, 'model']) wireSetting($('set-' + key), key);
+  for (const key of PEN_HEIGHTS) wireSetting($('plot-' + key), key);
 }
 
 export async function loadFonts() {
