@@ -35,7 +35,7 @@ device = server.STATE.device = BrowserSession(server.STATE.settings)
 
 @application.get('/api/browser/typeface')
 async def typeface():
-    return {'font': 'Helvetica' if font_file.exists() else 'Arimo'}
+    return {'font': 'Imported desktop font' if font_file.exists() else 'Arimo'}
 
 
 @application.post('/api/browser/typeface')
@@ -52,11 +52,11 @@ async def install_font(file: UploadFile = File(...)):
                         or not face.getBestCmap() or 'glyf' not in face):
                     raise ValueError
     except Exception:
-        raise HTTPException(400, 'Choose Helvetica.ttc with regular and bold Helvetica outlines.')
+        raise HTTPException(400, 'Choose the desktop edition’s Block Text font collection (.ttc), with regular and bold faces.')
     pending = font_file.with_suffix('.tmp')
     pending.write_bytes(data)
     pending.replace(font_file)
-    return {'font': 'Helvetica'}
+    return await typeface()
 
 
 client = httpx.AsyncClient(transport=httpx.ASGITransport(app=application), base_url='http://studio.localhost')

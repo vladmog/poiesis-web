@@ -20,7 +20,7 @@ class StrictModel(BaseModel):
 
 
 class TextOptions(StrictModel):
-    font: str | None = Field(None, description="Helvetica for hatched block text, or a Hershey font name.")
+    font: str | None = Field(None, description="The font identifier from a Block Text drawing, or a Hershey font name.")
     weight: Literal["regular","bold"] | None = None
     hatch: Literal["parallel","spiral"] | None = None
     hatch_spacing_mm: FiniteFloat | None = Field(None, ge=.05, le=25)

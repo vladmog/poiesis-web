@@ -14,7 +14,7 @@ UNIT = ((0., 0.), (1., 0.), (1., 1.), (0., 1.))
 
 
 class ScriptSource(variables.Spec):
-    paper: str | None = Field(None, description="Native paper ID. blocks contains descendant Helvetica text in plot order.")
+    paper: str | None = Field(None, description="Native paper ID. blocks contains descendant Block Text drawings in plot order.")
     drawings: list[str] | None = Field(None, min_length=1, max_length=128, description="Alternative to paper: native Block Text IDs across papers, in loop order.")
     python: str = Field(min_length=1, max_length=8192)
 

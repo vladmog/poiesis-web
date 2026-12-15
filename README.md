@@ -20,7 +20,7 @@ Projects stay in this browser profile’s site storage. Reloading restores saved
 
 ## Photos, text and saved programs
 
-You can import HEIC and HEIF photos directly. Block Text uses Arimo by default. To match the desktop edition’s outlines, import your own **Helvetica.ttc** in **Settings → Block text font**. The font stays in that browser. A Python generator saved to the library also persists there and can be reused across projects.
+You can import HEIC and HEIF photos directly. Block Text uses Arimo by default. To match the desktop edition’s outlines, import its Block Text font collection (.ttc) in **Settings → Block text font**. The font stays in that browser. A Python generator saved to the library also persists there and can be reused across projects.
 
 ## Run your own copy
 

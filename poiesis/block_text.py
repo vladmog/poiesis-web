@@ -57,7 +57,7 @@ class Helvetica:
     def __init__(self, weight):
         path = Path(os.environ.get('POIESIS_HELVETICA', '/System/Library/Fonts/Helvetica.ttc'))
         if not path.is_file():
-            raise ValueError('Block Text requires an installed Helvetica font collection. Set POIESIS_HELVETICA to its path.')
+            raise ValueError('The Block Text font file could not be found.')
         self.font = TTFont(path, fontNumber={'regular':0,'bold':1}[weight])
         if 'fvar' in self.font:
             from fontTools.varLib.instancer import instantiateVariableFont
