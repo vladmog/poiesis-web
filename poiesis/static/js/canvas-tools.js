@@ -59,7 +59,7 @@ const hit=target=>{
 };
 function selection() {
   const value=contents.getSelection();
-  if(value.areas.length||value.artworks.length)return value;
+  if(value.areas.length||value.artworks.length||value.groups.length)return value;
   return {areas:state.canvasFocus==='area'&&selectedArea()?[selectedArea().id]:[],
     artworks:state.canvasFocus==='art'&&selectedArtwork()?[selectedArtwork().id]:[]};
 }
@@ -83,6 +83,7 @@ function follows(id,ancestor) {
 }
 function moveArea() {
   const selected=contents.getSelection();
+  if(selected.groups.length)return null;
   if(selected.areas.length+selected.artworks.length)return selected.areas.length===1&&!selected.artworks.length?areaById(selected.areas[0]):null;
   return state.canvasFocus==='area'?selectedArea():null;
 }
@@ -170,6 +171,8 @@ function marqueePoints(area, piece=null) {
   return shifted ? points.map(([x,y])=>[x+move.delta[0],y+move.delta[1]]) : points;
 }
 
+const panelCorners = g => corners([g.x,g.y,g.x+g.width,g.y+g.height]);
+
 export const marqueeTools = {
   moveKey:e=>labelAtPress(e)?.dataset.key,
   enabled:()=>!state.scriptTrace && !state.status?.busy && !mode && (!saving || saving.kind==='move') && !editingBlocked() && !document.body.dataset.alignPhase &&
@@ -183,10 +186,11 @@ export const marqueeTools = {
     });
     const areas=state.areas.filter(a=>a.quad && (state.view.areas || a.kind==='paper') && encloses(marqueePoints(a)));
     const pieces=editingPieces().filter(p=>encloses(marqueePoints(null,p)));
+    const groups=(state.project.variables?.groups || []).filter(g=>encloses(panelCorners(g))).map(g=>g.id);
     ignoreClick=true;
     if(!additive)pick?.(null,null);
     marqueeProject=state.project.slug;
-    contents.selectGroup(areas.map(a=>a.id),pieces.map(p=>p.artwork),additive,{marquee:true});
+    contents.selectGroup(areas.map(a=>a.id),pieces.map(p=>p.artwork),additive,{marquee:true,groups});
   }
 };
 
@@ -221,6 +225,7 @@ function groupTarget(){
   if(marqueeProject!==state.project?.slug || document.body.dataset.selecting!=='true' ||
       mode || editingBlocked() || document.body.dataset.alignPhase)return null;
   const value=contents.getSelection(), points=[];
+  for(const g of state.project.variables?.groups || [])if(value.groups.includes(g.id))points.push(...panelCorners(g));
   for(const id of value.areas)points.push(...marqueePoints(areaById(id)));
   for(const piece of editingPieces()){
     if(!value.artworks.includes(piece.artwork))continue;
@@ -255,7 +260,8 @@ function placeGroupButtons(frame,scene,viewport,occupied){
   const bar=$('canvas-group-actions');
   bar.hidden=!frame || !!gesture || saving;
   if(bar.hidden)return;
-  renderEye($('btn-group-eye'),frame.value);
+  bar.classList.toggle('has-parameter-selection',!!frame.value.groups.length);
+  if(!frame.value.groups.length)renderEye($('btn-group-eye'),frame.value);
   const screen=worldCorners(frame).map(p=>{
     const q=new DOMPoint(...p).matrixTransform(scene.getScreenCTM());return [q.x,q.y];
   });
@@ -289,7 +295,7 @@ function artworkTarget(id) {
 }
 function resizeTarget() {
   const group=groupTarget();
-  if(group && !group.value.areas.some(id=>areaById(id)?.kind==='paper' && !areaById(id).reference_photo))return group;
+  if(group && !group.value.groups.length && !group.value.areas.some(id=>areaById(id)?.kind==='paper' && !areaById(id).reference_photo))return group;
   if(mode||editingBlocked()||document.body.dataset.selecting==='true')return null;
   const value=selection();
   if(value.areas.length+value.artworks.length!==1)return null;
@@ -309,7 +315,7 @@ function resizeStart(target,input,extra={}) {
 function rotationTarget(target) {
   if(target)return target;
   const frame=groupTarget();
-  if(frame)return frame;
+  if(frame)return frame.value.groups.length?null:frame;
   const area=moveArea();
   return area?.quad && area.kind==='paper' ? areaTarget(area) : null;
 }
@@ -714,7 +720,7 @@ export function render() {
     if(mode.anchor&&mode.end) {const q=mode.source?mode.quad:drawnQuad(mode.anchor,mode.end,drawingReference(mode));if(q)group.append(polygon(q,{class:'canvas-new-region','stroke-width':2}));}
   }else if(!editingBlocked()&&(document.body.dataset.selecting!=='true'||frame)) {
     const area=frame||capture?null:moveArea();
-    const moveQuad=frame?worldCorners(frame):area?.quad;
+    const moveQuad=frame && !frame.value.groups.length?worldCorners(frame):area?.quad;
     if(moveQuad) {
       const movesHandle=area && gesture?.kind==='move' && gesture.targetKind==='area' && follows(area.id,gesture.id);
       const delta=movesHandle?gesture.delta:[0,0];
@@ -1352,7 +1358,7 @@ export function attach(node,onPick) {
         }
         activateGroupLabel(target.kind,target.id,additive);
       });
-    }else if(!additivePick(e) && press?.type!=='touch')contents.clearSelection();
+    }else if(!additivePick(e) && (press?.type!=='touch' || contents.getSelection().groups.length))contents.clearSelection();
   },true);
 }
 export function closeAddMenu() {
@@ -1399,7 +1405,7 @@ export function wire(options={}) {
   $('btn-group-delete').onclick=()=>contents.deleteSelection(undefined,{finishSelection:true});
   $('btn-group-duplicate').onclick=()=>contents.duplicateSelection(contents.getSelection());
   contents.subscribeSelection(value=>{
-    if(!value.areas.length && !value.artworks.length){marqueeProject=null;}
+    if(!value.areas.length && !value.artworks.length && !value.groups.length){marqueeProject=null;}
   });
   $('canvas-selection-label').onchange=e=>{
     const [kind,id]=e.target.value.split(':');
@@ -1449,7 +1455,7 @@ export function wire(options={}) {
     if(e.defaultPrevented||e.target.closest('input,select,textarea,[contenteditable=true]')||document.querySelector('dialog[open],.sheet.show,#modal.show'))return;
     if(e.key==='Escape'&&(mode||gesture)){e.preventDefault();e.stopImmediatePropagation();cancel();return;}
     if(editingBlocked())return;
-    const value=selection();if(!value.areas.length&&!value.artworks.length)return;
+    const value=selection();if(!value.areas.length&&!value.artworks.length&&!value.groups?.length)return;
     if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();contents.deleteSelection(groupTarget()?undefined:value,{finishSelection:true});}
     else if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='d'){e.preventDefault();contents.duplicateSelection(value);}
   },true);

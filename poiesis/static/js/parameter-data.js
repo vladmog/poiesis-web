@@ -17,6 +17,12 @@ export function button(label,action){
 
 let queue=Promise.resolve(),refresh;
 export function wireParameterData(onChanged){refresh=onChanged;}
+// A group deletion must follow the value commit triggered by leaving its control.
+export function queueParameterEdit(run){
+  const pending=queue.then(run);
+  queue=pending.catch(()=>{});
+  return pending;
+}
 export function editParameters(edit,{onSaved,previewBindings=false}={}){
   const slug=state.project.slug,url='/api/projects/'+encodeURIComponent(slug)+'/composition';
   const run=async()=>{
@@ -38,5 +44,5 @@ export function editParameters(edit,{onSaved,previewBindings=false}={}){
       document.dispatchEvent(new CustomEvent('poiesis:parameter-edit',{detail:slug}));
     }
   };
-  const pending=queue.then(run);queue=pending.catch(()=>{});return pending;
+  return queueParameterEdit(run);
 }

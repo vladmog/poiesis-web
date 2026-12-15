@@ -203,6 +203,7 @@ def evaluate(project, spec, previous):
     groups=controls.setdefault("groups",[])
     panels={}
     panel_boxes={}
+    dismissed=set(previous.get("dismissed_panels", []))
     outputs={}
     env={}
     functions={}
@@ -230,7 +231,9 @@ def evaluate(project, spec, previous):
         if min(box[2:])<=0:raise ValueError("Panel width and height must be positive")
         group=next((g for g in groups if g["id"]==pkey(name)),None)
         if not group:
-            group={"id":pkey(name),"name":name};groups.append(group)
+            group={"id":pkey(name),"name":name}
+            if group["id"] not in dismissed:
+                groups.append(group)
         if "x" not in group or previous.get("panel_boxes",{}).get(name)!=box:
             group.update(zip(("x","y","width","height"),box))
         group["script_owned"]=True
@@ -370,4 +373,7 @@ def evaluate(project, spec, previous):
             return [name for a in n.args for name in operations(a)] + [n.func.id]
         stages.append(dict(inputs=refs, calls=operations(stmt.value), output=dest, line=stmt.lineno))
     runtime={"positions":positions,"generated":generated,"panel_boxes":panel_boxes}
+    remaining = dismissed.intersection(pkey(name) for name in panels)
+    if remaining:
+        runtime["dismissed_panels"] = sorted(remaining)
     return {"spec":spec.model_dump(),"runtime":runtime},summary,output_ids,stages

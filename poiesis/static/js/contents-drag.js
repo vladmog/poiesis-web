@@ -1,49 +1,54 @@
 // Shared Contents selection and actions; dragging is one way to choose a parent.
 import { $, api, confirmBox, guard, promptBox, text, toast } from './api.js';
 import { submittedSketches, previewDrawingDelete, plotLocks, applyProjectState, areaById, selectedArtwork, state } from './store.js';
+import {queueParameterEdit} from './parameter-data.js';
 import {saveCollection} from './layout-save.js';
 import * as generators from './generators.js';
 
-const selectedAreas = new Set(), listeners = new Set();
+const selectedAreas = new Set(), selectedGroups = new Set(), listeners = new Set();
 let project = null, hooks = {}, saving = false, gesture = null, suppressClick = false;
 let dialog = null, ghost = null, marqueeSelected = false;
 const busy = () => saving || !!state.status?.busy;
 const blocked = value => saving || entries(value).some(item=>plotLocks(item.kind,item.id));
 const entries = value => [
+  ...(value.groups || []).map(id => ({kind:'parameter',id})),
   ...(value.areas || []).map(id => ({kind:'area',id})),
   ...(value.artworks || []).map(id => ({kind:'art',id})),
 ];
-const record = item => item.kind === 'area' ? areaById(item.id) : state.artworks.find(a=>a.id===item.id);
+const selectionSet = kind => kind==='parameter' ? selectedGroups : kind==='area' ? selectedAreas : state.picked;
+const record = item => item.kind==='parameter' ? state.project?.variables?.groups?.find(g=>g.id===item.id) : item.kind === 'area' ? areaById(item.id) : state.artworks.find(a=>a.id===item.id);
 const parent = item => item.kind === 'area' ? record(item)?.parent : record(item)?.area;
 const key = item => `${item.kind}:${item.id}`;
 const notify = (finishSelection=false) => listeners.forEach(fn=>fn(getSelection(),finishSelection));
 
 export function syncSelection() {
   if (project !== state.project?.slug) { project=state.project?.slug; clearSelection({silent:true}); dialog?.close(); }
+  for (const id of selectedGroups) if (!record({kind:'parameter',id})) selectedGroups.delete(id);
   for (const id of selectedAreas) if (!areaById(id)) selectedAreas.delete(id);
   for (const id of state.picked) if (!state.artworks.some(a=>a.id===id)) state.picked.delete(id);
 }
-export const getSelection = () => ({areas:[...selectedAreas],artworks:[...state.picked]});
+export const getSelection = () => ({areas:[...selectedAreas],artworks:[...state.picked],groups:[...selectedGroups]});
 export const subscribeSelection = fn => { listeners.add(fn); return ()=>listeners.delete(fn); };
 export function setSelection(kind,id,additive=false) {
   marqueeSelected=false;
-  if (!additive) { selectedAreas.clear(); state.picked.clear(); }
-  (kind==='area'?selectedAreas:state.picked).add(id); notify();
+  if (!additive) clearSelection({silent:true});
+  selectionSet(kind).add(id); notify(kind==='parameter' && !additive);
 }
-export function selectGroup(areas, artworks, additive, {marquee=false}={}) {
+export function selectGroup(areas, artworks, additive, {marquee=false,groups=[]}={}) {
   if(!additive)clearSelection({silent:true});
   marqueeSelected=marquee;
+  for(const id of groups)selectedGroups.add(id);
   for(const id of areas)selectedAreas.add(id);
   for(const id of artworks)state.picked.add(id);
   notify();
 }
 export function toggleSelection(kind,id,additive=true,{marquee=false}={}) {
   marqueeSelected=marquee;
-  const selected=kind==='area'?selectedAreas:state.picked, had=selected.has(id);
-  if (!additive) { selectedAreas.clear(); state.picked.clear(); }
+  const selected=selectionSet(kind), had=selected.has(id);
+  if (!additive) clearSelection({silent:true});
   if(had)selected.delete(id);else selected.add(id);notify();
 }
-export function clearSelection({silent=false,finishSelection=false}={}) { marqueeSelected=false;selectedAreas.clear();state.picked.clear();if(!silent)notify(finishSelection); }
+export function clearSelection({silent=false,finishSelection=false}={}) { marqueeSelected=false;selectedAreas.clear();selectedGroups.clear();state.picked.clear();if(!silent)notify(finishSelection); }
 
 function within(id,ancestor) {
   const visited=new Set();
@@ -55,14 +60,14 @@ function within(id,ancestor) {
 export function normaliseSelection(value=getSelection()) {
   const all=entries(value).filter(record), areas=all.filter(a=>a.kind==='area');
   const roots=all.filter(item=>!areas.some(a=>key(a)!==key(item)&&within(parent(item),a.id)));
-  return {areas:[...new Set(roots.filter(a=>a.kind==='area').map(a=>a.id))],artworks:[...new Set(roots.filter(a=>a.kind==='art').map(a=>a.id))]};
+  return {groups:[...new Set(roots.filter(a=>a.kind==='parameter').map(a=>a.id))],areas:[...new Set(roots.filter(a=>a.kind==='area').map(a=>a.id))],artworks:[...new Set(roots.filter(a=>a.kind==='art').map(a=>a.id))]};
 }
 const affectsDraft = value => {
   const art=selectedArtwork();
   return art && (value.artworks.includes(art.id)||value.areas.some(id=>within(art.area,id)));
 };
 function valid(value,target) {
-  if(!areaById(target))return false;
+  if(value.groups?.length || !areaById(target))return false;
   const items=entries(normaliseSelection(value));
   return items.length>0 && items.every(item=>item.kind!=='area'||!within(target,item.id))
     && items.some(item=>parent(item)!==target);
@@ -101,7 +106,8 @@ async function update(path,value,fields={},selectCopiesAsGroup=false) {
     const data=await api(path,'POST',{...value,...fields});
     if(state.project?.slug!==slug)return null;
     const deleting=path==='/api/contents/delete' || path==='/api/contents/delete-keep-contents';
-    const preview=contentsPreview(data,deleting);
+    const groupsOnly=deleting && value.groups?.length && !value.areas.length && !value.artworks.length;
+    const preview=groupsOnly?null:contentsPreview(data,deleting);
     if (state.documentVersion?.session===data.document_version?.session &&
         state.documentVersion?.revision>data.document_version?.revision) return null;
     if (!applyProjectState(data,{preview:preview?{plan:preview}:undefined})) return null;
@@ -119,7 +125,7 @@ async function update(path,value,fields={},selectCopiesAsGroup=false) {
       }
     }
     const refresh=hooks.onChanged?.();
-    if (preview) Promise.resolve(refresh).catch(error=>toast(error.message,true));
+    if (preview || groupsOnly) Promise.resolve(refresh).catch(error=>toast(error.message,true));
     else await refresh;
     return data;
   }finally{saving=false;hooks.onRender?.();}
@@ -128,12 +134,12 @@ export function hasVisibleRoot(value) {
   return entries(normaliseSelection(value)).some(item=>record(item).enabled);
 }
 export function toggleVisibility(value) {
-  if(blocked(value))return;
+  if(blocked(value)||value.groups?.length)return;
   return guard(()=>update('/api/contents/visibility',value,{enabled:!hasVisibleRoot(value)}));
 }
 export function duplicateSelection(value=getSelection(),{asGroup=document.body.dataset.selecting==='true'}={}) {
   const items=entries(value);
-  if(blocked(value)||!items.length)return;
+  if(blocked(value)||!items.length||value.groups?.length)return;
   return guard(async()=>{
     const data=await update('/api/contents/duplicate',normaliseSelection(value),{},asGroup);
     if(data)toast('Duplicated');
@@ -146,7 +152,8 @@ export function deleteSelection(value, {finishSelection=false, marquee=value===u
   const clean=normaliseSelection(value),items=entries(clean);
   if(!items.length)return;
   const slug=state.project?.slug;
-  return guard(async()=>{
+  const remove=async()=>{
+    if(state.project?.slug!==slug || blocked(clean) || !items.every(record))return;
     const name=items.length===1?`“${record(items[0]).name}”`:`${items.length} selected items`;
     const container = items.length===1 && clean.areas.length===1 && areaById(clean.areas[0]);
     const hasChildren = !marquee && clean.areas.some(id => state.areas.some(a=>a.parent===id) || state.artworks.some(a=>a.area===id));
@@ -160,17 +167,18 @@ export function deleteSelection(value, {finishSelection=false, marquee=value===u
     } else if (hasChildren && !await confirmBox(`Delete ${name}?`, 'Their enclosed regions and drawings will also be deleted.')) return;
     if(state.project?.slug!==slug||blocked(clean))return;
     if(affectsDraft(clean))generators.stopPreview();
-    const clearPreview=clean.areas.length?null:previewDrawingDelete(slug,clean.artworks);
+    const clearPreview=clean.areas.length||!clean.artworks.length?null:previewDrawingDelete(slug,clean.artworks);
     try{
       const data=await update(keep ? '/api/contents/delete-keep-contents' : '/api/contents/delete',clean);
       if(data && state.project?.slug===slug){
         for(const entry of submittedSketches){
           if(entry.slug===slug && entry.id && !data.artworks.some(a=>a.id===entry.id))submittedSketches.delete(entry);
         }
-        syncSelection();notify(finishSelection);
+        syncSelection();notify(finishSelection);return true;
       }
     }finally{clearPreview?.();}
-  });
+  };
+  return guard(()=>clean.groups.length?queueParameterEdit(remove):remove());
 }
 export function moveSelection(target,value=getSelection()) {
   const clean=normaliseSelection(value);
@@ -239,10 +247,12 @@ export function openActions(value=getSelection(),opener=null,{openedDuringTouch=
   const action=(label,fn,cls='')=>{const b=text('button',cls,label);b.type='button';b.onclick=()=>{dialog.close();fn();};buttons.append(b);return b;};
   const move=action('Move',()=>moveSelection(select.value,value),'solid');move.disabled=select.disabled;
   const nameTarget=rowItem || (items.length===1 ? items[0] : null);
-  if (nameTarget) action(items.length===1 ? 'Rename' : 'Rename this item',()=>renameItem(nameTarget));
-  action('Duplicate',()=>duplicateSelection(value));action('Delete',()=>deleteSelection(value,{marquee:marqueeSelected && items.length===selectedAreas.size+state.picked.size &&
-    items.every(item=>(item.kind==='area'?selectedAreas:state.picked).has(item.id))}),'danger');
-  action('Save collection',()=>saveCollection(value));
+  if (value.groups?.length) {field.hidden=true;move.hidden=true;}
+  if (!value.groups?.length && nameTarget) action(items.length===1 ? 'Rename' : 'Rename this item',()=>renameItem(nameTarget));
+  if(!value.groups?.length)action('Duplicate',()=>duplicateSelection(value));
+  action('Delete',()=>deleteSelection(value,{marquee:marqueeSelected && items.length===selectedAreas.size+state.picked.size+selectedGroups.size &&
+    items.every(item=>selectionSet(item.kind).has(item.id))}),'danger');
+  if(!value.groups?.length)action('Save collection',()=>saveCollection(value));
   action('Cancel',()=>{});
   dialog.append(title,field,buttons);document.body.append(dialog);
   const node=dialog;

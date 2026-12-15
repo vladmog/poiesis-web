@@ -1328,3 +1328,25 @@ def test_pen_recaptures_linked_region_without_mixing_old_and_new_corners(client)
     assert row['parent'] == paper and row['coupled']
     for actual, expected in zip(row['quad'], [(4, 2.8), (7, 2.8), (7, 5), (1.2, 4.5)]):
         assert actual == pytest.approx(expected)
+
+
+def test_script_group_delete_preserves_value_on_reevaluation(client):
+    url = f"/api/projects/{project(client)['project']['slug']}/composition"
+
+    def apply(**changes):
+        revision = client.get(url).json()["revision"]
+        response = client.post(url + "/apply", json={**changes, "base_revision": revision})
+        assert response.is_success, response.text
+
+    spec = {"python": 'p = panel("Controls")\nx = slider(p, "size", 7)'}
+    apply(element_program=spec)
+    group = project(client)["project"]["variables"]["groups"][0]
+    # Invalid mixed selections must leave even their valid members intact.
+    response = client.post("/api/contents/delete", json={"groups": [group["id"], "missing"]})
+    assert not response.is_success
+    assert project(client)["project"]["variables"]["groups"] == [group]
+    assert client.post("/api/contents/delete", json={"groups": [group["id"]]}).is_success
+    apply(element_program=spec)
+    variables = project(client)["project"]["variables"]
+    assert variables.get("groups", []) == []
+    assert variables["definitions"][0]["value"] == 7

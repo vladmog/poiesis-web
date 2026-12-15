@@ -33,12 +33,13 @@ let shownProject = null;
 let renderedStamp = null;
 
 function renderSelection() {
-  const selection=contents.getSelection(), count=selection.areas.length+selection.artworks.length;
+  const selection=contents.getSelection(), count=selection.areas.length+selection.artworks.length+selection.groups.length;
+  $('selection-bar').classList.toggle('has-parameter-selection',!!selection.groups.length);
   document.body.dataset.selecting = String(combining);
   if ($('selection-bar')) $('selection-bar').hidden = !combining;
   if ($('btn-art-select')) {
     $('btn-art-select').hidden = combining;
-    $('btn-art-select').disabled = busy() || !state.artworks.length && !state.areas.length;
+    $('btn-art-select').disabled = busy() || !state.artworks.length && !state.areas.length && !state.project?.variables?.groups?.length;
     $('btn-art-select').textContent = 'Select';
   }
   $('btn-selection-cancel').hidden = !combining;
@@ -292,7 +293,7 @@ export function render() {
   for (const id of state.picked) {
     if (!state.artworks.some(a => a.id === id)) state.picked.delete(id);
   }
-  const pickCount=state.picked.size+contents.getSelection().areas.length;
+  const pickCount=state.picked.size+contents.getSelection().areas.length+contents.getSelection().groups.length;
   if (previousPickCount >= 2 && pickCount === 0) combining = false;
   previousPickCount = pickCount;
   let foldedAt = Infinity;
@@ -337,8 +338,8 @@ export function wire(opts = {}) {
   onChanged = opts.onChanged;
   contents.wire({onCopy:opts.onCopy,onChanged:()=>onChanged?.(),onRender:render,onReveal:reveal});
   contents.subscribeSelection((selection,finishSelection)=>{
-    if(selection.areas.length||selection.artworks.length)combining=true;
-    else if(finishSelection)combining=false;
+    if(finishSelection)combining=false;
+    else if(selection.areas.length||selection.artworks.length||selection.groups.length)combining=true;
     render();onPicked?.();renderSelection();
   });
   const bar=$('selection-bar');

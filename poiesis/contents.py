@@ -138,10 +138,22 @@ def duplicate(project: Project, areas, artworks, *, artwork_copies=None, staged_
                        "artworks": [art_ids[aid] for aid in standalone]}
 
 
-def delete(project: Project, areas, artworks) -> Project:
+def delete(project: Project, areas, artworks, groups=()) -> Project:
     """Recursively remove a selection, saving before removing unused assets."""
-    _, included_areas, included_art, _ = _selection(project, areas, artworks)
+    group_ids = set(groups)
+    panels = project.variables.get("groups", [])
+    if group_ids.difference(g["id"] for g in panels):
+        raise ProjectError("Selected parameter group no longer exists")
+    included_areas, included_art = set(), []
+    if areas or artworks or not group_ids:
+        _, included_areas, included_art, _ = _selection(project, areas, artworks)
     candidate = deepcopy(project)
+    if group_ids:
+        candidate.variables["groups"] = [g for g in candidate.variables["groups"] if g["id"] not in group_ids]
+        owned = {g["id"] for g in panels if g["id"] in group_ids and g.get("script_owned")}
+        if owned and candidate.element_program:
+            runtime = candidate.element_program.setdefault("runtime", {})
+            runtime["dismissed_panels"] = sorted(owned.union(runtime.get("dismissed_panels", [])))
     removed_assets = {m.asset for aid in included_art
                       for m in candidate.artworks.get(aid).members if m.asset}
     # Validate file boundaries before saving anything.

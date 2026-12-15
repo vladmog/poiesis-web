@@ -1,5 +1,7 @@
 import {$,guard,toast} from './api.js';
-import {state} from './store.js';
+import {state,clearSelection} from './store.js';
+import * as contents from './contents-drag.js';
+import {icon} from './icons.js';
 import * as stage from './stage.js';
 import * as sheets from './sheets.js';
 import {button,node,sameRef,refOf,scopeName,editParameters} from './parameter-data.js';
@@ -136,16 +138,36 @@ function moveHandle(handle,id,resize){
       finally{if(locations.get(id)===box)locations.delete(id);positionPanels();}});
   });
 }
+function selectPanel(id){
+  panels.get(id)?.move.focus({preventScroll:true});
+  clearSelection({keepEditor:true});
+  contents.setSelection('parameter',id);
+}
+function deletePanel(id){
+  return contents.deleteSelection({areas:[],artworks:[],groups:[id]},{finishSelection:true});
+}
+function highlightPanels({groups}){
+  for(const [id,{panel,move}] of panels){
+    const selected=groups.includes(id);
+    panel.classList.toggle('selected',selected);
+    move.setAttribute('aria-pressed',String(selected));
+  }
+}
 function makePanel(g){
   const panel=node('section');panel.className='parameter-panel';panel.dataset.group=g.id;
-  const header=node('header'),move=button(g.name,()=>{});move.className='pg-move';move.title='Drag to move group';
+  const header=node('header'),move=button(g.name,()=>selectPanel(g.id));move.className='pg-move';move.title='Drag to move group';
   const settings=button('⚙',()=>configure(currentGroup(g.id)));settings.setAttribute('aria-label','Edit parameter group');
-  header.append(move,settings);
+  const trash=button('',()=>deletePanel(g.id));trash.title='Delete parameter group';
+  trash.setAttribute('aria-label',trash.title);trash.append(icon('delete'));
+  header.append(move,settings,trash);
+  panel.addEventListener('click',event=>{
+    if(!event.target.closest('button,input,label,.pg-pad'))selectPanel(g.id);
+  });
   const body=node('div');body.className='pg-controls';
   const resize=button('◢',()=>{});resize.className='pg-resize';resize.setAttribute('aria-label','Resize parameter group');
   moveHandle(move,g.id,false);moveHandle(resize,g.id,true);
   panel.append(header,body,resize);$('parameter-panels').append(panel);
-  return {panel,move,body,signature:'',updates:[]};
+  return {panel,move,body,trash,signature:'',updates:[]};
 }
 function control(body,c){
   if(c.kind==='readout'){
@@ -218,6 +240,7 @@ export function renderGroups(){
   for(const [id,p] of panels)if(!currentGroup(id)){p.panel.remove();panels.delete(id);locations.delete(id);}
   for(const g of groups()){
     let p=panels.get(g.id);if(!p){p=makePanel(g);panels.set(g.id,p);}
+    p.trash.disabled=!!state.status?.busy;
     p.move.textContent=g.name;const signature=JSON.stringify(g.inputs);
     if(p.signature!==signature){
       p.body.replaceChildren();p.updates=g.inputs.map(c=>control(p.body,c));p.signature=signature;
@@ -225,6 +248,7 @@ export function renderGroups(){
     }
     for(const update of p.updates)update(definitions());
   }
+  highlightPanels(contents.getSelection());
   const failed=[...groupSaves.values()].filter(e=>e.slug===project && e.error);
   const signature=JSON.stringify(failed.map(e=>e.group.id));
   if(signature!==saveErrorSignature){
@@ -234,6 +258,7 @@ export function renderGroups(){
   positionPanels();
 }
 export function wireGroups(){
+  contents.subscribeSelection(highlightPanels);
   $('add-parameter-group').onclick=()=>{$('btn-canvas-add').click();configure(null);};
   const feedback=$('pg-feedback');
   const markPending=()=>{config.pending=true;feedback.textContent='Control has unsaved changes.';};
@@ -285,5 +310,5 @@ export function wireGroups(){
     }finally{edit.saving=false;}
 
   };
-  $('pg-delete').onclick=()=>guard(async()=>{const id=config.group.id;await editParameters(m=>{m.groups=m.groups.filter(g=>g.id!==id);});sheets.close();});
+  $('pg-delete').onclick=()=>guard(async()=>{const edit=config;if(await deletePanel(edit.group.id) && config===edit)sheets.close();});
 }
