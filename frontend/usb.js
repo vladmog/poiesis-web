@@ -1,7 +1,6 @@
 import {EbbPort} from '/usb/serial.mjs';
 import {plotInBrowser} from '/usb/browser-motion.mjs';
-import {motionSettings,sleep} from '/usb/motion.mjs';
-import {trajectory} from '/usb/trajectory.mjs';
+import {jog,motionSettings,sleep} from '/usb/motion.mjs';
 import {$,api,guard,confirmBox,toast} from '/static/js/api.js';
 import {state,setState,subscribe} from '/static/js/store.js';
 
@@ -79,7 +78,9 @@ export function installUsbControls(worker) {
         profile=motionSettings(order.settings);
         for(const cmd of profile.setup)await device.command(cmd);
         break;
-      case 'motors': await device.command(order.on?'EM,1,1':'EM,0,0');break;
+      case 'motors':
+        if(order.on)await device.command('EM,1,1');else await device.releaseMotors();
+        break;
       case 'dwell': await sleep(order.ms);break;
       case 'pen':
         await device.command(profile.penCommand(order.down));
@@ -88,29 +89,7 @@ export function installUsbControls(worker) {
         break;
       case 'move': {
         const path=[order.start,order.end].map(point=>point.map(v=>v*25.4));
-        if(path[0].every((v,i)=>v===path[1][i]))break;
-        const checkBusy=await device.hasSingleMotionSlot() || device.useGeneralStatus;
-        let powered=false;
-        let [x,y]=path[0];
-        for(const step of trajectory(path,down?profile.drawSpeed:profile.travelSpeed,profile.accel*(down?40:60),false)){
-          const [nx,ny]=step.point;
-          const a=Math.round(80*(nx+ny))-Math.round(80*(x+y));
-          const b=Math.round(80*(nx-ny))-Math.round(80*(x-y));
-          if(a||b){
-            if(!powered){await device.command('EM,1,1');powered=true;}
-            const ms=Math.max(step.ms,Math.ceil(Math.max(Math.abs(a),Math.abs(b))/25));
-            await device.command(`SM,${ms},${a},${b}`);await sleep(ms);
-          }
-          [x,y]=step.point;
-        }
-        if(powered){
-          const deadline=performance.now()+2200;
-          while(checkBusy && await device.motionBusy()){
-            if(performance.now()>deadline)throw Error('Jog did not finish. Re-home before moving again.');
-            await sleep(10);
-          }
-          await device.command('EM,0,0');
-        }
+        await jog(path,device,profile,down);
         break;
       }
       case 'run': {

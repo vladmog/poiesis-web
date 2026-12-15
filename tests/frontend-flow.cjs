@@ -33,7 +33,7 @@ await page.evaluate(()=>{
     writable:new WritableStream({write(bytes){
       const command=new TextDecoder().decode(bytes).trim();
       commands.push(command);
-      const reply=command==='V'?'EBB Firmware Version 2.4.0':command==='QB'?'0\r\nOK':command==='QM'?'QM,0,0,0,0':'OK';
+      const reply=command==='V'?'EBB Firmware Version 2.4.0':command.startsWith('PI,')?'PI,1':command==='QB'?'0\r\nOK':command==='QM'?'QM,0,0,0,0':'OK';
       rx.enqueue(new TextEncoder().encode(reply+'\r\n'));
     }})};
   Object.defineProperty(navigator.serial,'requestPort',{value:async()=>port});

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {plot} from '../web-plotter/motion.mjs';
+import {plot,jog,motionSettings} from '../web-plotter/motion.mjs';
 import {EbbPort} from '../web-plotter/serial.mjs';
 test('one inch square uses 2032 steps per axis, lifts and returns to origin',async()=>{
   const vertices=[[0,0],[25.4,0],[25.4,25.4],[0,25.4],[0,0]];
@@ -176,5 +176,53 @@ test('stock and brushless firmware profiles use the same timing model in replay 
       assert(actual.commands.includes('SC,8,1'));
       assert(actual.commands.includes('SP,0,'+motionSettings(options).penTimes[1]+',2'));
     }
+  }
+});
+
+test('USB release reads both drivers, retries a queued disable, and rejects a stuck motor',async()=>{
+  for(const version of ['2.7.0','2.8.1']){
+    for(const stuck of [false,true]){
+      const device=Object.create(EbbPort.prototype);
+      device.version='EBB Firmware Version '+version;
+      let releases=0,queries=0;
+      device.command=async(cmd,match,ack)=>{
+        if(cmd==='EM,0,0'){releases++;return 'OK';}
+        const on=stuck || releases===1;
+        let reply;
+        if(version==='2.8.1'){
+          assert.equal(cmd,'QE');assert.equal(ack,true);reply=on?'0,16':'0,0';
+        }else{
+          assert(['PI,E,0','PI,C,1'].includes(cmd));
+          reply=on && cmd==='PI,C,1'?'PI,0':'PI,1';
+        }
+        queries++;assert(match.test(reply));return reply;
+      };
+      if(stuck)await assert.rejects(device.releaseMotors(),/still reports a powered/);
+      else await device.releaseMotors();
+      assert(queries>=5);assert.equal(releases,2);
+    }
+  }
+});
+
+test('jog streams a continuous move to its exact endpoint before releasing',async()=>{
+  for(const singleSlot of [true,false]){
+    let t=0,endTime=0,previousEnd=0,moves=0,gaps=0,a=0,b=0,powered=false;
+    const device={
+      hasSingleMotionSlot:async()=>singleSlot,
+      motionBusy:async()=>t<endTime,
+      async command(cmd){
+        if(cmd==='EM,1,1'){assert.equal(powered,false);powered=true;return;}
+        assert(powered);assert(cmd.startsWith('SM,'));
+        if(singleSlot)t=Math.max(t,previousEnd);
+        t+=3; // Host-to-board latency.
+        if(moves++ && t>endTime)gaps++;
+        const [,ms,da,db]=cmd.split(',').map(Number);
+        previousEnd=endTime;endTime=Math.max(t,endTime)+ms;a+=da;b+=db;
+      },
+      async releaseMotors(){assert(t>=endTime);powered=false;}
+    };
+    await jog([[2,3],[27,9]],device,motionSettings(),false,async ms=>{t+=ms;},()=>t);
+    assert(moves>5);assert.equal(gaps,0);assert.equal(powered,false);
+    assert.deepEqual([a,b],[2480,1520]);
   }
 });

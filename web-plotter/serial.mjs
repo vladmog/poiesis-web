@@ -6,8 +6,8 @@ export class EbbPort {
     const device=new EbbPort(port);
     try {
       const version=await device.command('V', /^EBB.*(?:Firmware|Version)/i);
-      await device.command('EM,0,0');
       device.version=version;
+      await device.releaseMotors();
       return device;
     } catch(error) {
       await device.close();
@@ -45,6 +45,28 @@ export class EbbPort {
     this.pending?.reject(this.failure);
     this.reader.releaseLock();
     this.onclose?.();
+  }
+  async releaseMotors() {
+    await this.command('EM,0,0');
+    const version = /(?:firmware|version)[^0-9]*(\d+)\.(\d+)/i.exec(this.version);
+    const hasQE = version && (+version[1] > 2 || (+version[1] === 2 && +version[2] >= 8));
+    // EM can be acknowledged while still in the FIFO. Read both drivers.
+    for (let attempt = 0; attempt < 8; attempt++) {
+      let released;
+      if (hasQE) {
+        const state = await this.command('QE', /^\d+,\d+$/, true);
+        released = state.split(',').every(axis => Number(axis) === 0);
+      } else {
+        // Older EBBs have active-low motor enable pins (as used by Plotink).
+        const first = await this.command('PI,E,0', /^PI,[01]$/);
+        const second = await this.command('PI,C,1', /^PI,[01]$/);
+        released = first === 'PI,1' && second === 'PI,1';
+      }
+      if (released) return;
+      if (attempt === 3) await this.command('EM,0,0');
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    throw Error('The AxiDraw still reports a powered X/Y motor after release (' + this.version + ').');
   }
   // EBB 2.x has one waiting motion slot. EBB 3.x can be configured with
   // a deeper FIFO; keep host pacing when that would queue a long run ahead.

@@ -82,6 +82,14 @@ class BrowserSession(AxiDrawSession):
     def make_backend(self, mock):
         return MockBackend() if mock else UsbBackend(self.orders)
 
+    def connect(self, target=None):
+        already_connected = self.connected
+        status = super().connect(target)
+        if not already_connected and not self.mock:
+            # Make release and readback the final operation after servo setup.
+            self.backend.set_motors(False)
+        return status
+
     def test_pen(self):
         self.set_pen(False)
         if not self.mock:

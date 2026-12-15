@@ -50,23 +50,19 @@ function* strokes(paths,settings){
   }
 }
 
-export async function plot(paths,device,controls,onProgress,delay=sleep,bed=[width,height],settings={},now=()=>performance.now()){
-  if(bed.length!==2 || !bed.every(n=>Number.isFinite(n)&&n>0) || !paths.length ||
-     paths.some(path=>path.length<2 || path.some(p=>p.length!==2 || !p.every((v,i)=>Number.isFinite(v)&&v>=0&&v<=bed[i]))))
-    throw Error('Drawing must fit inside the configured plotter travel.');
-  const {drawSpeed,travelSpeed,accel,penTimes,setup,penCommand}=motionSettings(settings);
-  let pos=[0,0], down=false, horizon=0, nextPoll=0;
+function motorSteps([x,y],[nextX,nextY]){
+  return [
+    Math.round(80*(nextX+nextY))-Math.round(80*(x+y)),
+    Math.round(80*(nextX-nextY))-Math.round(80*(x-y))
+  ];
+}
+
+async function motionQueue(device,delay,now){
   const boardPacesMotion = await device.hasSingleMotionSlot?.();
-  let powered=false;
-  async function setPower(enabled){
-    if(powered===enabled)return;
-    await device.command(enabled?'EM,1,1':'EM,0,0');
-    powered=enabled;
-    controls.onMotorPower?.(enabled);
-  }
+  let horizon=0;
   async function drain(){
     if (!horizon) return;
-    if (boardPacesMotion) {
+    if (boardPacesMotion || device.useGeneralStatus) {
       while (await device.motionBusy()) {
         if (now() > horizon + 2200) throw Error('Plotter motion did not finish. Re-home before plotting again.');
         await delay(10);
@@ -78,13 +74,60 @@ export async function plot(paths,device,controls,onProgress,delay=sleep,bed=[wid
     if(remaining>0)await delay(remaining);
     horizon=0;
   }
-  async function pen(value,force=false){
-    if(!force&&value===down)return;
-    await drain();
-    const ms=penTimes[Number(value)];
-    await device.command(penCommand(value));
+  async function enqueue(from,step){
+    const [a,b]=motorSteps(from,step.point);
+    if(!a&&!b)return;
+    // Single-slot controllers pace us by ACK. Other boards get bounded lookahead.
+    const wait=horizon-now()-24;
+    if(!boardPacesMotion && wait>0)await delay(wait);
+    const ms=Math.max(step.ms,Math.ceil(Math.max(Math.abs(a),Math.abs(b))/25));
+    await device.command(`SM,${ms},${a},${b}`);
+    horizon=Math.max(horizon,now())+ms;
+  }
+  async function servoDelay(ms){
     if(boardPacesMotion){horizon=now()+ms;await drain();}
     else if(ms)await delay(ms);
+  }
+  return {enqueue,drain,servoDelay};
+}
+
+export async function jog(path,device,profile,down,delay=sleep,now=()=>performance.now()){
+  let [pos,end]=path;
+  const [a,b]=motorSteps(pos,end);
+  if(!a && !b)return;
+  const queue=await motionQueue(device,delay,now);
+  await device.command('EM,1,1');
+  try{
+    for(const step of trajectory(path,down?profile.drawSpeed:profile.travelSpeed,profile.accel*(down?40:60),false)){
+      await queue.enqueue(pos,step);
+      pos=step.point;
+    }
+    await queue.drain();
+  }finally{
+    await device.releaseMotors();
+  }
+}
+
+export async function plot(paths,device,controls,onProgress,delay=sleep,bed=[width,height],settings={},now=()=>performance.now()){
+  if(bed.length!==2 || !bed.every(n=>Number.isFinite(n)&&n>0) || !paths.length ||
+     paths.some(path=>path.length<2 || path.some(p=>p.length!==2 || !p.every((v,i)=>Number.isFinite(v)&&v>=0&&v<=bed[i]))))
+    throw Error('Drawing must fit inside the configured plotter travel.');
+  const {drawSpeed,travelSpeed,accel,penTimes,setup,penCommand}=motionSettings(settings);
+  let pos=[0,0], down=false, nextPoll=0;
+  const queue=await motionQueue(device,delay,now);
+  let powered=false;
+  async function setPower(enabled){
+    if(powered===enabled)return;
+    await device.command(enabled?'EM,1,1':'EM,0,0');
+    powered=enabled;
+    controls.onMotorPower?.(enabled);
+  }
+  async function pen(value,force=false){
+    if(!force&&value===down)return;
+    await queue.drain();
+    const ms=penTimes[Number(value)];
+    await device.command(penCommand(value));
+    await queue.servoDelay(ms);
     down=value;
   }
   async function check(){
@@ -93,7 +136,7 @@ export async function plot(paths,device,controls,onProgress,delay=sleep,bed=[wid
       nextPoll=now()+200;
     }
     if(!controls.paused&&!controls.stop)return false;
-    await drain();
+    await queue.drain();
     const restore=down;await pen(false);
     const wasPowered=powered;
     await setPower(false);
@@ -112,24 +155,12 @@ export async function plot(paths,device,controls,onProgress,delay=sleep,bed=[wid
           restart=true;break;
         }
         const [x,y]=step.point;
-        const a=Math.round(80*(x+y))-Math.round(80*(pos[0]+pos[1]));
-        const b=Math.round(80*(x-y))-Math.round(80*(pos[0]-pos[1]));
-        if(a||b){
-          // Bound queued motion while allowing the next command to arrive
-          // before the previous one finishes. Include ACK latency conservatively.
-          const wait=horizon-now()-24;
-          // With one board slot, the next ACK arrives when another move fits.
-          // The controller clocks the stroke even while the host tab is hidden.
-          if(!boardPacesMotion && wait>0)await delay(wait);
-          const ms=Math.max(step.ms,Math.ceil(Math.max(Math.abs(a),Math.abs(b))/25));
-          await device.command(`SM,${ms},${a},${b}`);
-          horizon=Math.max(horizon,now())+ms;
-        }
+        await queue.enqueue(pos,step);
         pos=step.point;onProgress(x,y,down);
       }
       if(!restart)break;
     }
-    await drain();
+    await queue.drain();
   }
   await check();
   for(const command of setup)await device.command(command);
@@ -159,9 +190,7 @@ export function describeMotion(paths,settings,replay=false){
   }
   function move(points,up){
     for(const step of trajectory(simplify(points),up?travelSpeed:drawSpeed,accel*(up?60:40),!up&&settings.const_speed)){
-      const [x,y]=step.point;
-      const a=Math.round(80*(x+y))-Math.round(80*(pos[0]+pos[1]));
-      const b=Math.round(80*(x-y))-Math.round(80*(pos[0]-pos[1]));
+      const [a,b]=motorSteps(pos,step.point);
       record(step.point,a||b?Math.max(step.ms,Math.ceil(Math.max(Math.abs(a),Math.abs(b))/25)):0,up);
     }
   }

@@ -13,12 +13,16 @@ const path = require('node:path');
     await page.addInitScript(()=>{
       window.commands=[];
       Object.defineProperty(navigator,'serial',{value:{requestPort:async()=>{
-        let rx;
+        let rx, motors=16, firstLift=true;
         return {open:async()=>{},close:async()=>{},readable:new ReadableStream({start(c){rx=c;}}),
           writable:new WritableStream({write(bytes){
             const cmd=new TextDecoder().decode(bytes).trim();
             commands.push(cmd);
-            const reply=cmd==='V'?'EBB Firmware Version 2.8.1':cmd==='QM'?'QM,0,0,0,0':cmd==='QB'?'0\rOK':'OK';
+            if(cmd.startsWith('EM,'))motors=cmd==='EM,0,0'?0:16;
+            // Fault injection: the board is powered again after initial setup.
+            if(firstLift && cmd.startsWith('SP,')){motors=16;firstLift=false;}
+            window.boardMotors=motors;
+            const reply=cmd==='V'?'EBB Firmware Version 2.8.1':cmd==='QE'?motors+','+motors+'\rOK':cmd==='QM'?'QM,0,0,0,0':cmd==='QB'?'0\rOK':'OK';
             rx.enqueue(new TextEncoder().encode(reply+'\r'));
           }})};
       }}});
@@ -73,7 +77,7 @@ const path = require('node:path');
     const machine=await page.evaluate(async()=>{
       const power=()=>commands.filter(c=>c.startsWith('EM,'));
       const connected=await call('status');
-      if(connected.motors_on || !connected.automatic_motor_release || power().join('|')!=='EM,0,0')
+      if(connected.motors_on || !connected.automatic_motor_release || boardMotors!==0 || commands.at(-1)!=='QE' || power().includes('EM,1,1'))
         throw Error('USB connection did not start released');
       commands.length=0;
       const start=await call('goto','POST',{x:.1,y:.2});
