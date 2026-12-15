@@ -43,7 +43,7 @@ export function toggleSelection(kind,id,additive=true,{marquee=false}={}) {
   if (!additive) { selectedAreas.clear(); state.picked.clear(); }
   if(had)selected.delete(id);else selected.add(id);notify();
 }
-export function clearSelection({silent=false}={}) { marqueeSelected=false;selectedAreas.clear();state.picked.clear();if(!silent)notify(); }
+export function clearSelection({silent=false,finishSelection=false}={}) { marqueeSelected=false;selectedAreas.clear();state.picked.clear();if(!silent)notify(finishSelection); }
 
 function within(id,ancestor) {
   const visited=new Set();
@@ -94,7 +94,7 @@ function contentsPreview(data, deleting) {
   }
   return {...plan,pieces,polylines,documentVersion:deleting?null:after,estimate:null,parked:deleting?plan.parked:null};
 }
-async function update(path,value,fields={},selectCopies=true) {
+async function update(path,value,fields={},selectCopiesAsGroup=false) {
   const slug=state.project?.slug;
   saving=true;hooks.onRender?.();
   try {
@@ -108,7 +108,16 @@ async function update(path,value,fields={},selectCopies=true) {
     if (preview) {
       $('stat-time').textContent='…';
     }
-    if(selectCopies && data.copied)selectGroup(data.copied.areas,data.copied.artworks,false,{marquee:marqueeSelected});
+    if(data.copied){
+      const copies=entries(data.copied);
+      // A paper and its selected descendants produce just one movable root.
+      // Select it before replanning so its label can be dragged immediately.
+      if(copies.length===1 && (!selectCopiesAsGroup || copies[0].kind==='area')){
+        hooks.onCopy?.(copies[0].id,copies[0].kind);
+      }else{
+        selectGroup(data.copied.areas,data.copied.artworks,false,{marquee:marqueeSelected});
+      }
+    }
     const refresh=hooks.onChanged?.();
     if (preview) Promise.resolve(refresh).catch(error=>toast(error.message,true));
     else await refresh;
@@ -127,10 +136,6 @@ export function duplicateSelection(value=getSelection(),{asGroup=document.body.d
   if(blocked(value)||!items.length)return;
   return guard(async()=>{
     const data=await update('/api/contents/duplicate',normaliseSelection(value),{},asGroup);
-    if(data?.copied && !asGroup){
-      const [copy]=entries(data.copied).filter(item=>item.kind===items[0].kind);
-      if(copy)hooks.onCopy?.(copy.id,copy.kind);
-    }
     if(data)toast('Duplicated');
     return data?.copied;
   });

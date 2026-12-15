@@ -382,7 +382,7 @@ function hideCanvasLabels() {
 
 export function selectCanvasItem(id,kind,options) {
   if(plotLocks(kind,id))return;
-  contents.clearSelection();
+  contents.clearSelection({finishSelection:true});
   pick?.(id,kind,options);
   showSelectionActions(id,kind);
 }
