@@ -60,7 +60,8 @@ shutil.copytree(ROOT/'poiesis/static', OUT/'static', dirs_exist_ok=True)
 shutil.copytree(ROOT/'web-plotter', OUT/'usb', dirs_exist_ok=True)
 for name in ['boot.js','worker.js','usb.js','bridge.py','sw.js']:
     shutil.copyfile(HERE/name,OUT/name)
-html=(ROOT/'poiesis/static/index.html').read_text().replace('src="/static/app.js"','src="/boot.js"')
+html=(ROOT/'poiesis/static/index.html').read_text().replace('<script type="module" src="/static/app.js"></script>', '')
+html = html.replace('<!-- browser-startup -->', (HERE/'startup.html').read_text())
 (OUT/'index.html').write_text(html)
 with ZipFile(OUT/'studio.zip','w', ZIP_DEFLATED) as archive:
     archive.write(HERE/'browser_device.py','browser_device.py')

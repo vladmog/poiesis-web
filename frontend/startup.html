@@ -1,0 +1,74 @@
+<dialog open id="studio-startup" aria-labelledby="startup-title">
+  <h2 id="startup-title">Opening Poiesis</h2>
+  <p id="startup-stage" role="status">Opening app files…</p>
+  <progress id="startup-progress" value="0" max="8" aria-label="Completed startup steps"></progress>
+  <div id="startup-meta"><span id="startup-files"></span><span id="startup-time">0s elapsed</span></div>
+  <p id="startup-message" role="status"></p>
+  <button id="startup-retry" type="button" hidden>Retry</button>
+</dialog>
+<style>
+  #studio-startup { position:fixed; inset:0; margin:auto; width:min(22rem,calc(100% - 2rem)); max-height:88dvh; overflow:auto; padding:1.2rem; color:var(--fg); background:var(--panel); border:1px solid var(--dim); z-index:99999; }
+  #studio-startup::backdrop { background:var(--bg); }
+  #startup-stage { margin:.85rem 0 .45rem; }
+  #startup-progress { width:100%; height:.35rem; display:block; accent-color:var(--accent); }
+  #startup-meta { display:flex; justify-content:space-between; gap:1em; margin-top:.5rem; color:var(--dim); font-size:.8rem; font-variant-numeric:tabular-nums; }
+  #startup-message { margin:.8rem 0 0; overflow-wrap:anywhere; }
+  #startup-message:empty { display:none; }
+  #startup-retry { margin-top:.75rem; }
+</style>
+<script type="module">
+  const dialog = document.querySelector('#studio-startup');
+  dialog.close();
+  dialog.showModal();
+  dialog.addEventListener('cancel',event=>event.preventDefault());
+  const stage = document.querySelector('#startup-stage');
+  const progress = document.querySelector('#startup-progress');
+  const files = document.querySelector('#startup-files');
+  const elapsed = document.querySelector('#startup-time');
+  const message = document.querySelector('#startup-message');
+  const retry = document.querySelector('#startup-retry');
+  const steps = {
+    app:'Opening app files…', browser:'Preparing this browser…', engine:'Starting the drawing engine…',
+    tools:'Loading drawing tools…', storage:'Restoring saved files from this browser…',
+    studio:'Starting Studio…', editor:'Opening the editor…', canvas:'Preparing the canvas…'
+  };
+  let stageStart = performance.now();
+  let lastProgress = stageStart;
+  function tick() {
+    const now = performance.now();
+    elapsed.textContent = Math.floor(now / 1000) + 's elapsed';
+    if (now - stageStart >= 10000) elapsed.textContent += ' · ' + Math.floor((now - stageStart) / 1000) + 's on this step';
+    const quiet = Math.floor((now - lastProgress) / 1000);
+    if (quiet >= 12) {
+      if (!message.textContent) message.textContent = 'No new progress reported. You can keep waiting or retry.';
+      retry.hidden = false;
+    }
+  }
+  function report(step, detail='') {
+    const index = Object.keys(steps).indexOf(step);
+    if (index < progress.value || index < 0) return;
+    lastProgress = performance.now();
+    if (index !== progress.value) stageStart = lastProgress;
+    progress.value = index;
+    if (stage.textContent !== steps[step]) stage.textContent = steps[step];
+    files.textContent = detail;
+    message.textContent = '';
+    retry.hidden = true;
+  }
+  retry.onclick = ()=>location.reload();
+  const timer = setInterval(tick,1000);
+  try {
+    const {openStudio} = await import('/boot.js');
+    await openStudio(report);
+    dialog.close();
+    dialog.remove();
+  } catch (error) {
+    document.querySelector('#startup-title').textContent = 'Studio couldn’t open';
+    stage.textContent = stage.textContent.replace(/…$/,'');
+    message.textContent = error.message || String(error);
+    retry.hidden = false;
+    retry.focus();
+  } finally {
+    clearInterval(timer);
+  }
+</script>

@@ -1,23 +1,48 @@
-importScripts('/runtime/pyodide.js');
+const report=(stage,detail='')=>postMessage({stage,detail});
 const sync=(fs,read)=>new Promise((ok,fail)=>fs.syncfs(read,e=>e?fail(e):ok()));
 async function boot(){
+  let stage='engine', files=0;
+  const mark=next=>{stage=next; report(stage);};
+  // Resource completion is useful even when the browser serves a cached file.
+  let observer;
+  if (typeof PerformanceObserver!=='undefined' && PerformanceObserver.supportedEntryTypes?.includes('resource')) {
+    const runtime=new URL('/runtime/',location.href).href;
+    observer=new PerformanceObserver(list=>{
+      const loaded=list.getEntries().filter(entry=>entry.name.startsWith(runtime)).length;
+      if (loaded) {
+        files+=loaded;
+        report(stage,files+(files===1?' runtime file loaded':' runtime files loaded'));
+      }
+    });
+    observer.observe({entryTypes:['resource']});
+  }
+  importScripts('/runtime/pyodide.js');
   const py=await loadPyodide({indexURL:'/runtime/'});
+  mark('tools');
   await py.loadPackage(['pydantic','shapely','pillow','pillow-heif','fonttools','numpy','sqlite3','anyio','httpx']);
   const {describeMotion}=await import('/usb/motion.mjs');
   py.registerJsModule('browser_planner',{describe:(paths,settings,replay)=>
     describeMotion(paths.toJs(),settings.toJs({dict_converter:Object.fromEntries}),replay)});
-  const bytes=async url=>new Uint8Array(await (await fetch(url)).arrayBuffer());
-  for(const wheel of await (await fetch('/runtime/pure.json')).json()){
+  async function checkedFetch(url){
+    const response=await fetch(url);
+    if(!response.ok) throw Error('Could not load '+url.split('/').pop()+' (HTTP '+response.status+').');
+    return response;
+  }
+  const bytes=async url=>new Uint8Array(await (await checkedFetch(url)).arrayBuffer());
+  for(const wheel of await (await checkedFetch('/runtime/pure.json')).json()){
     py.unpackArchive(await bytes('/runtime/'+wheel),'zip',{extractDir:'/studio'});
   }
   py.unpackArchive(await bytes('/studio.zip'),'zip',{extractDir:'/studio'});
+  observer?.disconnect();
+  mark('storage');
   for(const dir of ['projects','profiles']){
     const path='/studio/'+dir;
     py.FS.mkdirTree(path);
     py.FS.mount(py.FS.filesystems.IDBFS,{},path);
   }
   await sync(py.FS,true);
-  await py.runPythonAsync(await (await fetch('/bridge.py')).text());
+  mark('studio');
+  await py.runPythonAsync(await (await checkedFetch('/bridge.py')).text());
   await sync(py.FS,false);
   return py;
 }

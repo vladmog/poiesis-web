@@ -867,7 +867,7 @@ async function boot() {
     onStart:()=>{if(crop.isOpen())crop.close();studio.showView();},
     onChanged:event=>{navigateAfterChange(event);return doPlan(state.scope.scope,true);},
   });
-  const initialProject = guard(() => api('/api/project'));
+  const initialProject = api('/api/project');
   const initialSettings = settings.refresh();
   const catalogReady = Promise.all([settings.loadFonts(), generators.refresh(), projects.init({ onChanged: event => {
     if(event?.reset) {
@@ -924,4 +924,5 @@ async function boot() {
   });
 })();
 
-boot().catch(e => toast('Could not start Poiesis: ' + e.message, true));
+export const studioReady = boot();
+if (!document.body.dataset.browserStudio) studioReady.catch(e => toast('Could not start Poiesis: ' + e.message, true));

@@ -1,29 +1,54 @@
 import {installUsbControls} from '/usb.js';
-const banner=document.body.appendChild(document.createElement('p'));
-banner.style='position:fixed;inset:20% 10% auto;padding:1rem;background:#222;color:white;z-index:99999;white-space:pre-wrap';
-banner.textContent='Opening Studio on this device…';
-async function openStudio(){
+export function openStudio(report){
+  report('browser');
+  if (!navigator.locks || !navigator.serviceWorker) throw Error('Open Studio in a browser that supports local storage and service workers, over HTTPS or localhost.');
+  // Keep ownership for the tab lifetime, but signal startup separately.
+  return new Promise((opened,failed)=>{
+    navigator.locks.request('poiesis-editor',{ifAvailable:true},async lock=>{
+      if(!lock) throw Error('Studio is already open in another tab. Close that tab and retry.');
+      await start(report);
+      opened();
+      await new Promise(()=>{});
+    }).catch(failed);
+  });
+}
+async function start(report){
   await navigator.serviceWorker.register('/sw.js');
   await navigator.serviceWorker.ready;
   if(!navigator.serviceWorker.controller) await new Promise(ok=>navigator.serviceWorker.addEventListener('controllerchange',ok,{once:true}));
+  report('engine');
   const worker=new Worker('/worker.js');
-  navigator.serviceWorker.addEventListener('message',e=>worker.postMessage(e.data,e.ports));
-  await new Promise((ok,fail)=>{
-    worker.onmessage=e=>e.data.ready?ok():fail(Error(e.data.error));
-    worker.onerror=e=>fail(Error(e.message));
-  });
-  document.body.dataset.browserStudio='true';
-  await import('/static/app.js');
-  banner.remove();
-  installUsbControls(worker);
-  const face=await (await fetch('/api/browser/typeface')).json();
-  document.querySelector('#web-typeface-name').textContent=face.font;
+  const forward=e=>worker.postMessage(e.data,e.ports);
+  navigator.serviceWorker.addEventListener('message',forward);
+  try {
+    await new Promise((ok,fail)=>{
+      worker.onmessage=({data})=>{
+        if (data.stage) report(data.stage,data.detail);
+        else if (data.ready) openEditor(worker,report).then(ok,fail);
+        else if (data.error) fail(Error(data.error));
+      };
+      worker.onerror=e=>fail(Error(e.message || 'The drawing engine stopped during startup.'));
+    });
+  } catch(error) {
+    navigator.serviceWorker.removeEventListener('message',forward);
+    worker.terminate();
+    throw error;
+  } finally {
+    worker.onmessage=null;
+    worker.onerror=null;
+  }
 }
-navigator.locks.request('poiesis-editor',{ifAvailable:true},async lock=>{
-  if(!lock) throw Error('Studio is already open in another tab. Use that tab or close it and reload.');
-  await openStudio();
-  await new Promise(()=>{});
-}).catch(e=>banner.textContent='Could not open Studio. '+e.message);
+async function openEditor(worker,report){
+  report('editor');
+  document.body.dataset.browserStudio='true';
+  const {studioReady}=await import('/static/app.js');
+  installUsbControls(worker);
+  report('canvas');
+  await studioReady;
+  fetch('/api/browser/typeface').then(r=>r.json()).then(face=>{
+    document.querySelector('#web-typeface-name').textContent=face.font;
+  }).catch(()=>{document.querySelector('#web-typeface-name').textContent='Unavailable';});
+}
 
 const fontInput=document.querySelector('#web-typeface');
 fontInput.onchange=async()=>{
