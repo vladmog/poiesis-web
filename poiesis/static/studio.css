@@ -1511,13 +1511,5 @@ body[data-placement] #insp-head :is(#area-title,#art-title,#insp-icon,#editor-ac
 #vg-close {-webkit-tap-highlight-color:transparent}
 
 #browser-plot-panel { display:none }
-body[data-browser-studio][data-workspace=plot] #browser-plot-panel { display:block }
-body[data-browser-studio][data-workspace=plot] :is(#optimize-controls,#tiled-open,#plot-actions,#machine-dock) { display:none!important }
-
-#usb-actions {display:none}
-body[data-workspace=plot] #usb-actions, #usb-actions[data-running] {display:flex;align-items:center;gap:8px;padding:10px 14px;border-top:var(--line)}
-#usb-actions button {flex:1}
-#usb-actions button[hidden] {display:none}
-body:not([data-workspace=plot]):has(#usb-actions[data-running]) #btn-review-plot {color:var(--accent)}
-
-body > #usb-actions[data-running] {position:fixed;bottom:env(safe-area-inset-bottom,0);right:env(safe-area-inset-right,0);z-index:1000;background:var(--bg)}
+body[data-browser-studio][data-workspace=plot] #browser-plot-panel:not([hidden]) {display:block}
+#plot-scope {width:100%;margin:4px 0 8px}

@@ -7,16 +7,17 @@ export const sample = [
 ];
 export const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-export async function plot(paths,device,controls,onProgress,delay=sleep,bed=[width,height],settings={},now=()=>performance.now()){
-  if(bed.length!==2 || !bed.every(n=>Number.isFinite(n)&&n>0) || !paths.length ||
-     paths.some(path=>path.length<2 || path.some(p=>p.length!==2 || !p.every((v,i)=>Number.isFinite(v)&&v>=0&&v<=bed[i]))))
-    throw Error('Drawing must fit inside the configured plotter travel.');
+export function motionSettings(settings={}){
   const setting=(name,fallback,min,max)=>{
     const v=settings[name]??fallback;
     if(!Number.isFinite(v)||v<min||v>max)throw Error('Check the plotter setting: '+name);
     return v;
   };
-  if(settings.penlift===3)throw Error('This USB driver requires the standard pen servo.');
+  const lift=setting('penlift',1,1,3);
+  if(!Number.isInteger(lift))throw Error('Unknown pen lift.');
+  const brushless=lift===3;
+  const profile=brushless ? {min:5400,range:7200,sweep:70,base:20,slope:1.28,period:.03}
+                          : {min:9855,range:17976,sweep:200,base:45,slope:2.69,period:.24};
   const speedScale=8.6979*25.4/110;
   const drawSpeed=setting('speed_pendown',25,1,110)*speedScale*(settings.const_speed ? 0.4 : 1);
   const travelSpeed=setting('speed_penup',75,1,110)*speedScale;
@@ -26,7 +27,34 @@ export async function plot(paths,device,controls,onProgress,delay=sleep,bed=[wid
   const extra=[setting('pen_delay_up',0,-65535,65535),setting('pen_delay_down',0,-65535,65535)];
   const travel=Math.abs(heights[1]-heights[0]);
   const penTimes=rates.map((rate,i)=>Math.min(65535,Math.max(0,Math.floor(
-    travel<.9?0:((45+2.69*travel)**4+(200*travel/rate)**4)**.25)+extra[i])));
+    travel<.9?0:((profile.base+profile.slope*travel)**4+(profile.sweep*travel/rate)**4)**.25)+extra[i])));
+  const setup=[...heights.map((h,i)=>`SC,${4+i},${Math.round(profile.min+profile.range*h/100)}`),
+    ...rates.map((r,i)=>`SC,${11+i},${Math.round(profile.range*profile.period*r/profile.sweep)}`),
+    'SC,8,'+(brushless?1:8)];
+  const penCommand=down=>`SP,${down?0:1},${penTimes[Number(down)]}${brushless?',2':''}`;
+  return {drawSpeed,travelSpeed,accel,penTimes,setup,penCommand};
+}
+
+function* strokes(paths,settings){
+  const breaks=new Set(settings.breaks??[]);
+  for(let i=0;i<paths.length;i++){
+    let path=paths[i];
+    if(settings.reordering===0&&!settings.strict_order){
+      while(i+1<paths.length&&!breaks.has(i+1) &&
+          Math.hypot(path.at(-1)[0]-paths[i+1][0][0],path.at(-1)[1]-paths[i+1][0][1])<=.1524){
+        if(path===paths[i])path=path.slice();
+        for(const point of paths[++i])path.push(point);
+      }
+    }
+    yield path;
+  }
+}
+
+export async function plot(paths,device,controls,onProgress,delay=sleep,bed=[width,height],settings={},now=()=>performance.now()){
+  if(bed.length!==2 || !bed.every(n=>Number.isFinite(n)&&n>0) || !paths.length ||
+     paths.some(path=>path.length<2 || path.some(p=>p.length!==2 || !p.every((v,i)=>Number.isFinite(v)&&v>=0&&v<=bed[i]))))
+    throw Error('Drawing must fit inside the configured plotter travel.');
+  const {drawSpeed,travelSpeed,accel,penTimes,setup,penCommand}=motionSettings(settings);
   let pos=[0,0], down=false, horizon=0, nextPoll=0;
   const boardPacesMotion = await device.hasSingleMotionSlot?.();
   async function drain(){
@@ -47,7 +75,7 @@ export async function plot(paths,device,controls,onProgress,delay=sleep,bed=[wid
     if(!force&&value===down)return;
     await drain();
     const ms=penTimes[Number(value)];
-    await device.command('SP,'+(value?'0':'1')+','+ms);
+    await device.command(penCommand(value));
     if(boardPacesMotion){horizon=now()+ms;await drain();}
     else if(ms)await delay(ms);
     down=value;
@@ -94,23 +122,46 @@ export async function plot(paths,device,controls,onProgress,delay=sleep,bed=[wid
     await drain();
   }
   await check();
-  for(const [i,h] of heights.entries())await device.command(`SC,${4+i},${Math.round(9855+17976*h/100)}`);
-  for(const [i,r] of rates.entries())await device.command(`SC,${11+i},${Math.round(17976*.24*r/200)}`);
+  for(const command of setup)await device.command(command);
   await pen(false,true);await device.command('EM,1,1');
-  const breaks=new Set(settings.breaks??[]);
-  for(let i=0;i<paths.length;i++){
+  for(const path of strokes(paths,settings)){
     await check();
-    let path=paths[i];
-    if(settings.reordering===0&&!settings.strict_order){
-      while(i+1<paths.length&&!breaks.has(i+1) &&
-          Math.hypot(path.at(-1)[0]-paths[i+1][0][0],path.at(-1)[1]-paths[i+1][0][1])<=.1524){
-        if(path===paths[i])path=path.slice();
-        for(const point of paths[++i])path.push(point);
-      }
-    }
     await follow([pos,path[0]]);await check();await pen(true);
     await follow(path);await pen(false);
   }
   await follow([pos,[0,0]]);
-  await device.command('EM,0,0');
+  if(settings.release_motors!==false)await device.command('EM,0,0');
+}
+
+// The preview runs in the drawing worker. Use the USB planner's exact motion
+// slices and pen delays; estimates do not retain a replay-sized point array.
+export function describeMotion(paths,settings,replay=false){
+  const {drawSpeed,travelSpeed,accel,penTimes}=motionSettings(settings);
+  const segments=[];
+  let pos=[0,0],seconds=0,draw=0,total=0,lifts=0;
+  function record(point,ms,up){
+    const end=seconds+ms/1000;
+    if(replay && ms)segments.push([seconds,end,pos,point,up]);
+    const length=Math.hypot(point[0]-pos[0],point[1]-pos[1]);
+    total+=length;
+    if(!up)draw+=length;
+    pos=point;seconds=end;
+  }
+  function move(points,up){
+    for(const step of trajectory(simplify(points),up?travelSpeed:drawSpeed,accel*(up?60:40),!up&&settings.const_speed)){
+      const [x,y]=step.point;
+      const a=Math.round(80*(x+y))-Math.round(80*(pos[0]+pos[1]));
+      const b=Math.round(80*(x-y))-Math.round(80*(pos[0]-pos[1]));
+      record(step.point,a||b?Math.max(step.ms,Math.ceil(Math.max(Math.abs(a),Math.abs(b))/25)):0,up);
+    }
+  }
+  record(pos,penTimes[0],true);
+  for(const path of strokes(paths,settings)){
+    move([pos,path[0]],true);
+    record(pos,penTimes[1],false);
+    move(path,false);
+    record(pos,penTimes[0],true);lifts++;
+  }
+  move([pos,[0,0]],true);
+  return {seconds,draw:draw/1000,total:total/1000,lifts,segments};
 }

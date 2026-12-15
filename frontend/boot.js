@@ -15,10 +15,24 @@ async function openStudio(){
   document.body.dataset.browserStudio='true';
   await import('/static/app.js');
   banner.remove();
-  installUsbControls();
+  installUsbControls(worker);
+  const face=await (await fetch('/api/browser/typeface')).json();
+  document.querySelector('#web-typeface-name').textContent=face.font;
 }
 navigator.locks.request('poiesis-editor',{ifAvailable:true},async lock=>{
   if(!lock) throw Error('Studio is already open in another tab. Use that tab or close it and reload.');
   await openStudio();
   await new Promise(()=>{});
 }).catch(e=>banner.textContent='Could not open Studio. '+e.message);
+
+const fontInput=document.querySelector('#web-typeface');
+fontInput.onchange=async()=>{
+  const status=document.querySelector('#web-typeface-name');
+  const data=new FormData();data.append('file',fontInput.files[0]);
+  try {
+    const reply=await fetch('/api/browser/typeface',{method:'POST',body:data});
+    const result=await reply.json();
+    if(!reply.ok)throw Error(result.detail);
+    location.reload();
+  }catch(error){status.textContent=error.message;fontInput.value='';}
+};

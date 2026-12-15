@@ -394,6 +394,10 @@ export function render() {
     const action=simulation.isActive()&&!busy?'Replay simulation':'Start simulation';
     $('btn-plot').querySelector('.lbl').textContent=count ? `${action} · ${count} piece${count===1?'':'s'}` : action;
   }
+  if(workspace==='plot' && !busy && $('plot-scope').value!=='all'){
+    const name=$('plot-scope').selectedOptions[0]?.textContent;
+    $('btn-plot').querySelector('.lbl').textContent=(st?.mock?'Simulate ':'Plot ')+name;
+  }
   const enabled=state.artworks.filter(a=>a.enabled && !areaExcluded(a.area));
   const unplaced=enabled.filter(a=>!a.area);
   const invalid=state.areas.filter(a=>!areaExcluded(a.id) && (!a.enabled || !a.quad || a.problem) && enabled.some(w=>w.area===a.id));
@@ -409,7 +413,7 @@ export function render() {
     issues.push(check('Placement',unplaced.length+' unplaced drawing'+(unplaced.length===1?'':'s'),'bad','placement','Place drawing'));
   if(warning)
     issues.push(check('Drawing will be clipped',warning,'warning','bounds','Adjust drawing',truncatedDrawings(state.plan)[0]));
-  if(!document.body.dataset.browserStudio && st && (!st.connected || !st.position_known))
+  if(st && (!st.connected && !document.body.dataset.browserStudio || st.connected && !st.position_known))
     issues.push(check(st.connected?(st.mock?'Simulator':'AxiDraw'):'Device',st.connected?'Home position unknown':'Disconnected','pending',st.connected?'home':'connection',st.connected?'Establish home':'Connect'));
   $('preflight-checks').replaceChildren(...issues);
   $('plot-preflight').hidden=!issues.length;

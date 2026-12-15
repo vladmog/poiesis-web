@@ -12,7 +12,8 @@ from tempfile import NamedTemporaryFile
 import zlib
 
 # Bump when a change to any source renderer changes pen geometry.
-FORMAT = 1
+# Geometry caches include the active outline font, including a local replacement.
+FORMAT = (2, os.environ.get('POIESIS_HELVETICA', 'system'))
 BUDGET = 256 * 1024 * 1024
 MAX_ENTRY = 64 * 1024 * 1024
 POINT = struct.Struct('<dd')

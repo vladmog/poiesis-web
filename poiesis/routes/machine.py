@@ -84,10 +84,4 @@ def register(app: FastAPI) -> None:
     @app.post("/api/pen_test")
     async def pen_test():
         """Drop and raise the pen at the current heights, to dial them in."""
-        def go():
-            import time as _t
-            state().device.set_pen(False)
-            _t.sleep(0.8)
-            return state().device.set_pen(True)
-
-        return await run(go)
+        return await run(state().device.test_pen)

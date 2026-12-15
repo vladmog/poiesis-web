@@ -41,7 +41,7 @@ def add(name):
         add(dep)
 
 
-for name in 'pydantic shapely pillow fonttools numpy sqlite3 anyio httpx'.split():
+for name in 'pydantic shapely pillow pillow-heif fonttools numpy sqlite3 anyio httpx'.split():
     add(name)
 downloads = [(BASE+n,n,None) for n in ('pyodide.js','pyodide.asm.js','pyodide.asm.wasm','python_stdlib.zip')]
 for name in sorted(packages):
@@ -63,6 +63,7 @@ for name in ['boot.js','worker.js','usb.js','bridge.py','sw.js']:
 html=(ROOT/'poiesis/static/index.html').read_text().replace('src="/static/app.js"','src="/boot.js"')
 (OUT/'index.html').write_text(html)
 with ZipFile(OUT/'studio.zip','w', ZIP_DEFLATED) as archive:
+    archive.write(HERE/'browser_device.py','browser_device.py')
     for pattern in ['poiesis/**/*.py','poiesis/static/fonts/*','poiesis/static/*.json','poiesis/static/*.stl','generators/**/*.py','data/fonts/*.jhf','axidraw_conf.py','program_starter.py']:
         for p in sorted(ROOT.glob(pattern)):
             archive.write(p,p.relative_to(ROOT))

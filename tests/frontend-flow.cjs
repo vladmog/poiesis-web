@@ -8,7 +8,9 @@ const before=await page.evaluate(async()=>{
  async function call(url,method='GET',body){
  const opts=body instanceof FormData?{body}:{headers:{'content-type':'application/json'},body:JSON.stringify(body)};
  const r=await fetch(url,{method,...opts});if(!r.ok)throw Error(url+' '+await r.text());return r.json();}
- const {areas,project}=await call('/api/project'),id=areas[0].id;
+ const {project}=await call('/api/project');
+ const paper=await call('/api/areas/draw','POST',{kind:'paper',name:'Test',start:[0,0],end:[1,1]});
+ const id=paper.project.selected_area;
  const graph={nodes:[{id:'pad',kind:'xy',settings:{x:.25,y:.75}},{id:'out',kind:'readout'}],wires:[{source:'pad',target:'out',port:'value',outlet:'y'}]};
  const preview=await call('/api/projects/'+project.slug+'/visual-graph/preview','POST',graph);
  if(preview.readouts.out!=='0.75')throw Error('Graph readout mismatch');
@@ -31,7 +33,7 @@ await page.evaluate(()=>{
     writable:new WritableStream({write(bytes){
       const command=new TextDecoder().decode(bytes).trim();
       commands.push(command);
-      const reply=command==='V'?'EBB Firmware Version 2.7.0':command==='QB'?'0\r\nOK':'OK';
+      const reply=command==='V'?'EBB Firmware Version 2.4.0':command==='QB'?'0\r\nOK':command==='QM'?'QM,0,0,0,0':'OK';
       rx.enqueue(new TextEncoder().encode(reply+'\r\n'));
     }})};
   Object.defineProperty(navigator.serial,'requestPort',{value:async()=>port});
@@ -42,7 +44,7 @@ await page.evaluate(async()=>{
 });
 await page.click('#btn-review-plot');
 await page.click('#usb-connect');
-await page.click('#usb-start');
+await page.click('#btn-plot');
 await page.waitForFunction(()=>usbCommands.some(command=>command.startsWith('SM,')));
 await page.click('#usb-pause');
 await page.waitForTimeout(600);
@@ -50,8 +52,8 @@ const moveCount=()=>page.evaluate(()=>usbCommands.filter(command=>command.starts
 const paused=await moveCount();await page.waitForTimeout(300);assert.equal(await moveCount(),paused);
 await page.click('#usb-pause');
 await page.waitForFunction(n=>usbCommands.filter(c=>c.startsWith('SM,')).length>n,paused);
-await page.click('#usb-stop');
-await page.waitForFunction(()=>usbCommands.at(-1)==='EM,0,0'&&document.querySelector('#usb-stop').hidden);
+await page.click('#btn-stop-global');
+await page.waitForFunction(()=>usbCommands.at(-1)==='EM,0,0'&&document.querySelector('#usb-pause').hidden);
 const setup=await page.evaluate(()=>usbCommands.filter(c=>c.startsWith('SC,')));
 assert(setup.includes('SC,4,22438'));assert(setup.includes('SC,12,863'));
 assert.equal(ctx.pages().length,1);

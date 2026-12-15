@@ -488,6 +488,8 @@ def build_job(
             "placement_bounds": bbox(result.polylines),
             "in_bounds": over["ok"],
         })
+        if reachable and plot_paths:
+            reentries.add(len(reachable))
         reentries.update(len(reachable) + i for i in piece_reentries)
         reachable.extend(plot_paths)
         outside.extend(over["segments"])

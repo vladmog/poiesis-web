@@ -250,7 +250,7 @@ output(translate(targets, pos[0], pos[1]))</pre></details>
   <div id="variable-uses"><label class="field">Use on drawing<select id="variable-art"></select></label>
     <button id="variable-use">Choose field…</button></div></details><div id="variable-links"></div></div>
 </section>
-      <div id="optimize-controls"><button id="optimize-plot" class="wide" type="button">Optimize plot route</button><output id="optimize-result" aria-live="polite"></output></div>
+      <div id="optimize-controls"><label for="plot-scope">Plot selection</label><select id="plot-scope"><option value="all">All drawings</option></select><button id="optimize-plot" class="wide" type="button">Optimize plot route</button><output id="optimize-result" aria-live="polite"></output></div>
       <button id="tiled-open" class="wide" type="button" aria-haspopup="dialog">Multi-position plot…</button>
       <section id="plot-preflight" aria-label="Plot issues"><div id="preflight-checks"></div></section>
 
@@ -1030,6 +1030,8 @@ output(translate(targets, pos[0], pos[1]))</pre></details>
               <option value="0">On</option><option value="4">Off</option>
             </select>
           </div>
+          <div class="field"><label for="set-penlift">Pen lift</label><select id="set-penlift"><option value="1">Model default</option><option value="2">Standard servo</option><option value="3">Narrow-band brushless servo</option></select></div>
+          <div class="field"><label for="web-typeface">Block text font</label><span id="web-typeface-name"></span><label>Import Helvetica.ttc <input type="file" id="web-typeface" accept=".ttc"></label></div>
           <div class="field"><label for="set-model">Model</label>
             <select id="set-model">
               <option value="1">V2 / V3 / SE-A4</option>

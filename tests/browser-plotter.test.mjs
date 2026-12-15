@@ -82,7 +82,7 @@ test('servo settings, joining preferences, strict order and clipping boundaries'
 test('bounds and unsupported servo profiles fail before the first USB command',async()=>{
   let writes=0;
   const device={command:async()=>{writes++;}};
-  for(const [end,settings] of [[[60,0],{}],[[1,1],{accel:0}],[[1,1],{penlift:3}]]){
+  for(const [end,settings] of [[[60,0],{}],[[1,1],{accel:0}],[[1,1],{penlift:4}]]){
     await assert.rejects(plot([[[0,0],end]],device,{},()=>{},async()=>{},[55,42],settings));
   }
   assert.equal(writes,0);
@@ -156,4 +156,25 @@ test('one-slot board clocks successive moves and finishes before lifting or rele
   assert(commands.filter(c => c.startsWith('SM,')).length > 40);
   assert(timerWaitsDuringStroke <= 2, 'only the end of a stroke needs a timed drain');
   assert.equal(commands.at(-1), 'EM,0,0');
+});
+
+test('stock and brushless firmware profiles use the same timing model in replay and USB',async()=>{
+  const {describeMotion,motionSettings}=await import('../web-plotter/motion.mjs');
+  const paths=[[[1,1],[3,1]],[[3,1],[4,2]]];
+  for(const lift of [1,2,3]){
+    const options={penlift:lift,reordering:0,breaks:[1]};
+    const actual=await timed(paths,options);
+    const plan=describeMotion(paths,options,true);
+    const delays=actual.commands.reduce((sum,c)=>/^(SM|SP),/.test(c)
+      ? sum+Number(c.split(',')[c.startsWith('SP')?2:1]):sum,0);
+    assert(Math.abs(delays-plan.seconds*1000)<1);
+    assert.equal(plan.lifts,2);
+    assert.deepEqual(plan.segments.at(-1)[3],[0,0]);
+    if(lift===3){
+      assert(actual.commands.includes('SC,4,9720'));
+      assert(actual.commands.includes('SC,5,7560'));
+      assert(actual.commands.includes('SC,8,1'));
+      assert(actual.commands.includes('SP,0,'+motionSettings(options).penTimes[1]+',2'));
+    }
+  }
 });

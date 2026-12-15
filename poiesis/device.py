@@ -387,6 +387,9 @@ class AxiDrawSession:
 
     # --- connection ---
 
+    def make_backend(self, mock):
+        return MockBackend() if mock else RealBackend()
+
     def connect(self, target: Optional[str] = None) -> Dict:
         with self._lock:
             if target not in (None, "simulator", "plotter"):
@@ -396,7 +399,7 @@ class AxiDrawSession:
                     raise DeviceError("Disconnect the current device before switching.")
                 return self.status()
             mock = self.default_mock if target is None else target == "simulator"
-            backend = MockBackend() if mock else RealBackend()
+            backend = self.make_backend(mock)
             try:
                 firmware = backend.open(self.settings)
                 backend.penup()
@@ -548,6 +551,11 @@ class AxiDrawSession:
                 raise
             self.pen_is_up = up
             return self.status()
+
+    def test_pen(self):
+        self.set_pen(False)
+        time.sleep(0.8)
+        return self.set_pen(True)
 
     def toggle_pen(self) -> Dict:
         return self.set_pen(not self.pen_is_up)

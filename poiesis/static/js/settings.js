@@ -5,7 +5,7 @@ import { setScrollInput } from './navigation-gestures.js';
 import { setState, state } from './store.js';
 
 const IDS = ['speed_pendown', 'speed_penup', 'pen_pos_down', 'pen_pos_up',
-             'accel', 'pen_rate_raise', 'pen_rate_lower', 'reordering'];
+             'penlift', 'accel', 'pen_rate_raise', 'pen_rate_lower', 'reordering'];
 
 // Kept in localStorage, not in the server's settings: it describes the room the
 // operator is sitting in, not the plot, and two browsers pointed at the same

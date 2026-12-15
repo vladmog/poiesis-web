@@ -59,6 +59,9 @@ class Helvetica:
         if not path.is_file():
             raise ValueError('Block Text requires an installed Helvetica font collection. Set POIESIS_HELVETICA to its path.')
         self.font = TTFont(path, fontNumber={'regular':0,'bold':1}[weight])
+        if 'fvar' in self.font:
+            from fontTools.varLib.instancer import instantiateVariableFont
+            self.font = instantiateVariableFont(self.font, {'wght': 700 if weight == 'bold' else 400})
         self.cmap = self.font.getBestCmap()
         self.glyphs = self.font.getGlyphSet()
         self.cap_height = self.font['glyf']['H'].yMax

@@ -7,17 +7,14 @@ from pathlib import Path
 import random
 
 from PIL import Image, ImageOps
-import sys
-if sys.platform != "emscripten":
-    from pillow_heif import register_heif_opener
+from pillow_heif import register_heif_opener
 
 from . import path_cache
 from .areas import project_into
 from .geometry import clip_to_quad, quad_mean_extent
 from .scribble import render_scribble
 
-if sys.platform != "emscripten":
-    register_heif_opener(thumbnails=False, depth_images=False, aux_images=False)
+register_heif_opener(thumbnails=False, depth_images=False, aux_images=False)
 FORMATS = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp", "HEIF": ".heic"}
 MAX_UPLOAD = 32 * 1024 * 1024
 MAX_PIXELS = 50_000_000

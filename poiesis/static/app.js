@@ -44,7 +44,7 @@ import * as simulation from './js/simulation.js';
 let plotStarting = false, optimizing = false, preparedRoute = null;
 function routeContext(){
   const v=state.documentVersion;
-  return JSON.stringify([v?.session,v?.project,v?.revision,v?.composition,state.settings]);
+  return JSON.stringify([v?.session,v?.project,v?.revision,v?.composition,state.settings,$('plot-scope').value]);
 }
 function currentRoute(){
   return preparedRoute?.context===routeContext()?preparedRoute:null;
@@ -57,7 +57,7 @@ async function optimizePlot(){
   try {
     if((await Promise.all([photos.flush(),effects.flush()])).includes(false))return;
     const context=routeContext(), version=state.documentVersion;
-    const route=await api('/api/plot/optimize','POST',{scope:'all',estimate:true});
+    const route=await api('/api/plot/optimize','POST',{...scopeBody('chosen'),estimate:true});
     if(context!==routeContext() || route.document_version.revision!==version?.revision ||
        route.document_version.session!==version?.session || route.document_version.project!==version?.project){
       throw Error('The plot changed. Run Optimize again.');
@@ -154,7 +154,7 @@ function applyEnablement() {
   $('btn-stop').disabled = !busy;
   $('btn-connect').disabled = busy;
   const hasJob = state.plan && state.plan.polylines.length;
-  if (!st?.position_known || !hasJob || plan.blockedAreas().length) {
+  if (!st?.position_known || !hasJob || ($('plot-scope').value==='all' && plan.blockedAreas().length)) {
     $('btn-plot').disabled = true;
     $('btn-plot-area').disabled = true;
   }
@@ -220,6 +220,7 @@ function renderPlotSummary() {
 function renderAll() {
   simulation.sync(state.status,state.project?.slug);
   if (simulation.isActive() && !state.status?.busy && document.body.dataset.workspace === 'compose') simulation.dismiss();
+  renderPlotScope();
   machine.render();
   plan.render();
   areas.render();
@@ -247,7 +248,39 @@ function showReport(rep) {
   $('stat-time').textContent = rep.time_text;
 }
 
+let scopeStamp='';
+function renderPlotScope(){
+  const menu=$('plot-scope');
+  const options=[['all','All drawings'],...state.areas.map(a=>['area:'+a.id,a.name+' · '+(a.parent?'Region':'Paper')]),
+    ...state.artworks.filter(a=>a.enabled).map(a=>['artwork:'+a.id,a.name+' · Drawing'])];
+  const stamp=JSON.stringify([state.project?.slug,options]);
+  if(scopeStamp!==stamp){
+    const previous=menu.value;
+    menu.replaceChildren(...options.map(([value,label])=>new Option(label,value)));
+    if(options.some(([v])=>v===previous))menu.value=previous;
+    scopeStamp=stamp;
+  }
+  menu.disabled=plotStarting||optimizing||!!state.status?.busy;
+}
+let estimateWorker;
+function estimateCanvas(plan){
+  if(!plan.polylines.length || plan.effect_errors?.length)return;
+  estimateWorker?.terminate();
+  const worker=estimateWorker=new Worker(new URL('/usb/estimate-worker.mjs',location.href),{type:'module'});
+  worker.onmessage=({data})=>{
+    worker.terminate();
+    if(state.plan!==plan || data.error)return;
+    const seconds=Math.round(data.seconds);
+    plan.estimate={time_estimate:data.seconds,time_text:Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')};
+    showReport(plan.estimate);
+  };
+  worker.postMessage({paths:plan.polylines,settings:{...state.settings,strict_order:plan.strict_order,breaks:plan.pen_lift_before}});
+}
 function scopeBody(scope) {
+  if (scope === 'chosen' || document.body.dataset.workspace==='plot') {
+    const [scope,id]=$('plot-scope').value.split(':');
+    return {scope:scope||'all',id:id||null};
+  }
   if (scope === 'area') {
     const area = effectiveArea();
     return { scope: 'area', id: area ? area.id : null };
@@ -337,7 +370,7 @@ async function doPlan(scope = 'all', quiet = false, restored=null) {
     return (area || art.root_placed) && (art.kind === 'photo' || art.path_count > 0);
   });
   // Incomplete documents and excluded/empty drawings have no plan to request.
-  if (!hasCanvasInk || missingPaper) {
+  if (!hasCanvasInk || (missingPaper && scopeBody(scope).scope==='all')) {
     if (!publish({plan:null})) return null;
     generators.planApplied();
     photos.planApplied();
@@ -347,7 +380,7 @@ async function doPlan(scope = 'all', quiet = false, restored=null) {
   const body = scopeBody(scope);
   let plan;
   try {
-    plan = await api('/api/plan', 'POST', { ...body, estimate: true, canvas: true });
+    plan = await api('/api/plan', 'POST', { ...body, estimate: !document.body.dataset.browserStudio, canvas: true });
   } catch (e) {
     if (request !== planRequest || crop.isOpen()) return null;
     if (!quiet || e.message.startsWith('Project script:')) toast(e.message, true);
@@ -388,6 +421,7 @@ async function doPlan(scope = 'all', quiet = false, restored=null) {
   showReport(plan.estimate);
   if (!plan.estimate) {
     $('stat-time').textContent = '—';
+    if(document.body.dataset.browserStudio)estimateCanvas(plan);
   }
   const warning = travelWarning(plan);
   if (warning && !quiet) {
@@ -407,12 +441,12 @@ async function doPlot(scope) {
   try {
     const saved = await Promise.all([photos.flush(), effects.flush()]);
     if (saved.includes(false)) return;
-    const route=scope==='all'?currentRoute():null;
+    const route=scope==='chosen'?currentRoute():null;
     const built=route?null:await doPlan(scope);
     if (!route && !built?.polylines.length) return;
     simulation.begin(state.status);
     stage.render();
-    const st = await guard(() => api('/api/plot', 'POST', {...(built?.scope ?? scopeBody(scope)),prepared_route:route?.prepared_route,target,wait_for_view:!!state.status?.mock}));
+    const st = await guard(() => api('/api/plot', 'POST', {...(built?.scope ?? scopeBody(scope)),prepared_route:route?.prepared_route,estimate:!document.body.dataset.browserStudio,target,wait_for_view:!!state.status?.mock}));
     if (!st || st.skipped) {
       if(route && !st)preparedRoute=null;
       simulation.dismiss();
@@ -549,7 +583,13 @@ function wireActions() {
   }
   $('btn-preview').onclick = () => doPlan(state.scope.scope);
   $('optimize-plot').onclick=()=>guard(optimizePlot);
-  $('btn-plot').onclick = () => doPlot('all');
+  $('plot-scope').onchange=()=>{preparedRoute=null;void doPlan('chosen');};
+  $('btn-plot-close').addEventListener('click',()=>{
+    if($('plot-scope').value!=='all'){
+      $('plot-scope').value='all';preparedRoute=null;void doPlan('all',true);
+    }
+  });
+  $('btn-plot').onclick = () => doPlot('chosen');
   $('btn-plot-area').onclick = () => doPlot('area');
   $('btn-stop').onclick = () => guard(async () => {
     setState({ status: await api('/api/plot/stop', 'POST') });

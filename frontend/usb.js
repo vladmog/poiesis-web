@@ -1,120 +1,145 @@
 import {EbbPort} from '/usb/serial.mjs';
 import {plotInBrowser} from '/usb/browser-motion.mjs';
-import {flush as savePhotos} from '/static/js/photos.js';
-import {flush as saveEffects} from '/static/js/effects.js';
+import {motionSettings,sleep} from '/usb/motion.mjs';
+import {trajectory} from '/usb/trajectory.mjs';
+import {$,api,guard,confirmBox,toast} from '/static/js/api.js';
+import {state,setState,subscribe} from '/static/js/store.js';
 
-export function installUsbControls() {
-  const byId=id=>document.getElementById(id);
+export function installUsbControls(worker) {
+  let device=null, run=null, connecting=false, profile, down=false;
   const panel=document.createElement('section');
   panel.id='browser-plot-panel';
-  panel.className='block';
-  panel.innerHTML=`<div class="block-head"><span class="sub">AxiDraw</span><span class="hr"></span></div>
-    <div class="row"><span class="chip" id="usb-state">Disconnected</span><button id="usb-connect">Connect AxiDraw</button></div>
-    <p class="hint">Start with the carriage at home. Check the model in Settings before plotting.</p>
-    <p class="mono" id="usb-progress" aria-live="off"></p>
-    <output id="usb-status" aria-live="polite"></output>`;
-  byId('plot-preflight').before(panel);
-  const actions=document.createElement('div');
-  actions.id='usb-actions';
-  actions.innerHTML=`<button id="usb-start" class="solid wide">Plot all</button><button id="usb-pause">Pause</button><button id="usb-stop" class="danger">Stop</button>`;
-  byId('plot-actions').after(actions);
-  let device=null, run=null, busy=false;
-  function status(message){byId('usb-status').textContent=message;}
+  panel.innerHTML='<div class="row"><button id="usb-connect">Connect AxiDraw</button><button id="usb-simulator">Connect simulator</button></div><p class="hint">Park the carriage at home before connecting over USB.</p>';
+  $('plot-preflight').before(panel);
+  const pause=document.createElement('button');
+  pause.id='usb-pause';pause.textContent='Pause';pause.hidden=true;
+  $('btn-stop-global').before(pause);
+  pause.onclick=()=>{
+    if(!run || run.stop)return;
+    run.paused=!run.paused;
+    pause.textContent=run.paused?'Resume':'Pause';
+    worker.postMessage({event:'pause',id:run.id,paused:run.paused});
+  };
   function render(){
-    if(run && actions.parentNode!==document.body) document.body.append(actions);
-    if(!run && actions.parentNode===document.body) byId('plot-actions').after(actions);
-    actions.toggleAttribute('data-running',!!run);
-    byId('usb-pause').hidden=byId('usb-stop').hidden=!run;
-    byId('usb-start').hidden=!!run;
-    byId('usb-state').textContent=device?'Connected':'Disconnected';
-    byId('usb-connect').disabled=busy||!!run||!navigator.serial;
-    byId('usb-connect').textContent=device?'Disconnect':'Connect AxiDraw';
-    byId('usb-start').disabled=!device||busy||!!run;
-    byId('usb-pause').textContent=run?.paused?'Resume':'Pause';
-    byId('usb-pause').disabled=!!run?.stop;
-    byId('usb-stop').disabled=!!run?.stop;
+    panel.hidden=!!state.status?.connected;
+    $('usb-connect').disabled=connecting || !navigator.serial;
+    $('usb-simulator').disabled=connecting;
+    pause.hidden=!run;
+    if(!run)pause.textContent='Pause';
   }
-  async function closeDevice(){
-    const previous=device;
+  async function closePort(){
+    const old=device;
     device=null;
-    if(previous){previous.onclose=null;await previous.close();}
+    if(old){old.onclose=null;await old.close();}
   }
-  async function connect(){
-    if(busy||run)return;
-    busy=true;render();
-    try {
-      if(device){await closeDevice();status('Disconnected.');}
-      else {
+  async function connect(target){
+    if(connecting || run)return;
+    connecting=true;render();
+    try{
+      if(target==='plotter'){
+        if(!navigator.serial)throw Error('Use desktop Chrome to connect over USB.');
         device=await EbbPort.connect(navigator.serial);
         device.onclose=()=>{
           if(run)run.stop=true;
-          closeDevice().catch(()=>{});status('USB disconnected.');render();
+          worker.postMessage({event:'lost'});
+          closePort().catch(()=>{});
+          toast('USB disconnected. Reconnect with the carriage at home.',true);
         };
-        status('AxiDraw connected.');
       }
-    }catch(e){status(e.name==='NotFoundError'?'Connection canceled.':e.message);}
-    finally{busy=false;render();}
+      const status=await api('/api/connect','POST',{target});
+      setState({status});
+    }catch(error){
+      if(target==='plotter')await closePort();
+      if(error.name!=='NotFoundError')throw error;
+    }finally{connecting=false;render();}
   }
-  byId('usb-connect').onclick=connect;
-  byId('btn-connect').addEventListener('click',e=>{
-    e.stopImmediatePropagation();
-    if(document.body.dataset.workspace!=='plot')byId('btn-review-plot').click();
-    if(!device)connect();
-  },true);
-  byId('usb-start').onclick=async()=>{
-    if(!device||busy||run)return;
-    busy=true;render();
-    try{
-      if((await Promise.all([savePhotos(),saveEffects()])).includes(false))return;
-      const response=await fetch('/api/plan',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({scope:'all',canvas:false,estimate:false})});
-      const job=await response.json();
-      if(!response.ok||!job.polylines?.length)throw Error(job.detail||'No strokes are within plotter travel.');
-      const config=await fetch('/api/settings');
-      if(!config.ok)throw Error('Could not read the plotter settings.');
-      const settings=await config.json();
-      if(settings.travel.some((v,i)=>v!==job.travel[i]))throw Error('Plotter travel changed. Review the drawing and try again.');
-      // Preserve intentional lifts at travel clipping and artwork boundaries.
-      const breaks=new Set(job.pen_lift_before);
-      let nextPiece=0;
-      for(const piece of job.pieces){
-        breaks.add(nextPiece);
-        nextPiece+=piece.plot_path_count;
-      }
-      const paths=job.polylines.map(path=>path.map(([x,y])=>[x*25.4,y*25.4]));
-      const bed=job.travel.map(inches=>inches*25.4);
-      if(!device)throw Error('Reconnect the plotter.');
-      run={paused:false,stop:false};render();
-      byId('usb-progress').textContent='Starting plot…';
-      const started=performance.now();
-      let last=0;
-      await plotInBrowser(paths,device,run,(x,y)=>{
-        if(performance.now()-last<150||run.paused)return;
-        last=performance.now();
-        byId('usb-progress').textContent=`${Math.floor((performance.now()-started)/1000)} s · X ${x.toFixed(1)} mm · Y ${y.toFixed(1)} mm`;
-      },bed,{...settings,strict_order:job.strict_order,breaks});
-      status('Plot complete. Carriage at home. Motors released.');
-    }catch(e){
-      if(run&&device){
-        for(const cmd of ['SP,1,250','EM,0,0']){
-          try{await device.command(cmd);}catch{}
-        }
-        await closeDevice().catch(()=>{});
-      }
-      status(e.message);
-    }finally{byId('usb-progress').textContent='';run=null;busy=false;render();}
-  };
-  function pause(value){
-    if(!run||run.stop)return;
-    run.paused=value;
-    byId('usb-progress').textContent=value?'Pausing at the next movement boundary.':'Resuming…';
-    render();
-  }
-  byId('usb-pause').onclick=()=>pause(!run.paused);
-  byId('usb-stop').onclick=()=>{
-    run.stop=true;byId('usb-progress').textContent='Stopping…';render();
-  };
+  $('usb-connect').onclick=()=>guard(()=>connect('plotter'));
+  $('usb-simulator').onclick=()=>guard(()=>connect('simulator'));
+  $('btn-connect').onclick=()=>guard(async()=>{
+    if(state.status?.connected){
+      setState({status:await api('/api/disconnect','POST')});return;
+    }
+    const choice=await confirmBox('Connect to…','Park the carriage at home before connecting an AxiDraw.',
+      {ok:'Simulator',alternative:'AxiDraw'});
+    if(choice)await connect(choice==='alternative'?'plotter':'simulator');
+  });
 
+  async function raiseAndRelease(port){
+    if(!port)return;
+    if(profile){
+      await port.command(profile.penCommand(false)).catch(()=>{});
+      await sleep(profile.penTimes[0]);
+    }
+    await port.command('EM,0,0').catch(()=>{});
+  }
+  async function execute(order){
+    if(!device)throw Error('Connect the AxiDraw over USB first.');
+    switch(order.action){
+      case 'configure':
+        profile=motionSettings(order.settings);
+        for(const cmd of profile.setup)await device.command(cmd);
+        break;
+      case 'motors': await device.command(order.on?'EM,1,1':'EM,0,0');break;
+      case 'dwell': await sleep(order.ms);break;
+      case 'pen':
+        await device.command(profile.penCommand(order.down));
+        await sleep(profile.penTimes[Number(order.down)]);
+        down=order.down;
+        break;
+      case 'move': {
+        const path=[order.start,order.end].map(point=>point.map(v=>v*25.4));
+        if(path[0].every((v,i)=>v===path[1][i]))break;
+        let [x,y]=path[0];
+        for(const step of trajectory(path,down?profile.drawSpeed:profile.travelSpeed,profile.accel*(down?40:60),false)){
+          const [nx,ny]=step.point;
+          const a=Math.round(80*(nx+ny))-Math.round(80*(x+y));
+          const b=Math.round(80*(nx-ny))-Math.round(80*(x-y));
+          if(a||b){
+            const ms=Math.max(step.ms,Math.ceil(Math.max(Math.abs(a),Math.abs(b))/25));
+            await device.command(`SM,${ms},${a},${b}`);await sleep(ms);
+          }
+          [x,y]=step.point;
+        }
+        break;
+      }
+      case 'run': {
+        if(run)throw Error('A plot is already running.');
+        const port=device;
+        const controls=run={id:order.id,paused:false,stop:false};
+        render();
+        let error='';
+        let lastUpdate=0;
+        plotInBrowser(order.paths,port,controls,(x,y,down)=>{
+          if(performance.now()-lastUpdate<250)return;
+          lastUpdate=performance.now();
+          worker.postMessage({event:'progress',id:order.id,position:[x/25.4,y/25.4],down});
+        },order.bed,order.settings)
+          .then(()=>{down=false;})
+          .catch(async err=>{error=err.message;await raiseAndRelease(port);})
+          .finally(()=>{
+            worker.postMessage({event:'finished',id:order.id,error,stopped:controls.stop});
+            run=null;render();
+            if(error)toast(error,true);
+          });
+        break;
+      }
+      case 'stop': if(run?.id===order.id)run.stop=true;break;
+      case 'disconnect': await closePort();break;
+      default: throw Error('Unknown machine command.');
+    }
+  }
+  worker.addEventListener('message',async({data,ports:[reply]})=>{
+    if(!data.orders)return;
+    try{
+      for(const order of data.orders)await execute(order);
+      reply.postMessage({});
+    }catch(error){
+      if(run)run.stop=true;
+      await raiseAndRelease(device);
+      await closePort().catch(()=>{});
+      reply.postMessage({error:error.message});
+    }finally{reply.close();}
+  });
   window.addEventListener('beforeunload',e=>{if(run){e.preventDefault();e.returnValue='';}});
-  if(!navigator.serial)status('Open this site in desktop Chrome to connect over USB.');
-  render();
+  subscribe(render);render();
 }
