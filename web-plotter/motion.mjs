@@ -28,7 +28,17 @@ export async function plot(paths,device,controls,onProgress,delay=sleep,bed=[wid
   const penTimes=rates.map((rate,i)=>Math.min(65535,Math.max(0,Math.floor(
     travel<.9?0:((45+2.69*travel)**4+(200*travel/rate)**4)**.25)+extra[i])));
   let pos=[0,0], down=false, horizon=0, nextPoll=0;
+  const boardPacesMotion = await device.hasSingleMotionSlot?.();
   async function drain(){
+    if (!horizon) return;
+    if (boardPacesMotion) {
+      while (await device.motionBusy()) {
+        if (now() > horizon + 2200) throw Error('Plotter motion did not finish. Re-home before plotting again.');
+        await delay(10);
+      }
+      horizon=0;
+      return;
+    }
     const remaining=horizon-now();
     if(remaining>0)await delay(remaining);
     horizon=0;
@@ -38,7 +48,8 @@ export async function plot(paths,device,controls,onProgress,delay=sleep,bed=[wid
     await drain();
     const ms=penTimes[Number(value)];
     await device.command('SP,'+(value?'0':'1')+','+ms);
-    if(ms)await delay(ms);
+    if(boardPacesMotion){horizon=now()+ms;await drain();}
+    else if(ms)await delay(ms);
     down=value;
   }
   async function check(){
@@ -69,7 +80,9 @@ export async function plot(paths,device,controls,onProgress,delay=sleep,bed=[wid
           // Bound queued motion while allowing the next command to arrive
           // before the previous one finishes. Include ACK latency conservatively.
           const wait=horizon-now()-24;
-          if(wait>0)await delay(wait);
+          // With one board slot, the next ACK arrives when another move fits.
+          // The controller clocks the stroke even while the host tab is hidden.
+          if(!boardPacesMotion && wait>0)await delay(wait);
           const ms=Math.max(step.ms,Math.ceil(Math.max(Math.abs(a),Math.abs(b))/25));
           await device.command(`SM,${ms},${a},${b}`);
           horizon=Math.max(horizon,now())+ms;

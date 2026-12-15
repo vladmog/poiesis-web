@@ -1,4 +1,5 @@
-import {width as defaultWidth,height as defaultHeight,sample,plot} from './motion.mjs';
+import {plotInBrowser} from './browser-motion.mjs';
+import {width as defaultWidth,height as defaultHeight,sample} from './motion.mjs';
 import {EbbPort} from './serial.mjs';
 const $=id=>document.getElementById(id);
 let paths=structuredClone(sample), device, run, stroke, busy=false;
@@ -91,9 +92,6 @@ function showPause(){
 }
 $('pause').onclick=()=>{run.paused=!run.paused; showPause();};
 $('stop').onclick=()=>{run.stop=true; $('status').textContent='Stopping…'; controls();};
-document.addEventListener('visibilitychange',()=>{
-  if(run && document.hidden){run.paused=true; showPause();}
-});
 window.addEventListener('beforeunload',e=>{if(run){e.preventDefault();e.returnValue='';}});
 async function start(real){
   if(run||busy||stroke||!paths.length||(real&&!device)) return;
@@ -103,13 +101,13 @@ async function start(real){
   $('tip').removeAttribute('hidden');
   let previous=[0,0], traceLine;
   try {
-    await plot(paths,target,run,(x,y,down)=>{
+    await plotInBrowser(paths,target,run,(x,y,down)=>{
       if(down){
         traceLine ||= line($('trace'),[previous]);
         const p=$('sheet').createSVGPoint(); p.x=x;p.y=y;traceLine.points.appendItem(p);
       } else traceLine=null;
       previous=[x,y]; $('tip').setAttribute('cx',x); $('tip').setAttribute('cy',y);
-    },undefined,[width,height]);
+    },[width,height]);
     $('status').textContent=real?'Plot complete. Carriage at home.':'Simulation complete.';
   } catch(e){
     $('status').textContent=real?e.message:'Simulation stopped.';

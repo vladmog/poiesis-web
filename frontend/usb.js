@@ -1,5 +1,5 @@
 import {EbbPort} from '/usb/serial.mjs';
-import {plot} from '/usb/motion.mjs';
+import {plotInBrowser} from '/usb/browser-motion.mjs';
 import {flush as savePhotos} from '/static/js/photos.js';
 import {flush as saveEffects} from '/static/js/effects.js';
 
@@ -87,11 +87,11 @@ export function installUsbControls() {
       byId('usb-progress').textContent='Starting plot…';
       const started=performance.now();
       let last=0;
-      await plot(paths,device,run,(x,y)=>{
+      await plotInBrowser(paths,device,run,(x,y)=>{
         if(performance.now()-last<150||run.paused)return;
         last=performance.now();
         byId('usb-progress').textContent=`${Math.floor((performance.now()-started)/1000)} s · X ${x.toFixed(1)} mm · Y ${y.toFixed(1)} mm`;
-      },undefined,bed,{...settings,strict_order:job.strict_order,breaks});
+      },bed,{...settings,strict_order:job.strict_order,breaks});
       status('Plot complete. Carriage at home. Motors released.');
     }catch(e){
       if(run&&device){
@@ -114,7 +114,6 @@ export function installUsbControls() {
     run.stop=true;byId('usb-progress').textContent='Stopping…';render();
   };
 
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)pause(true);});
   window.addEventListener('beforeunload',e=>{if(run){e.preventDefault();e.returnValue='';}});
   if(!navigator.serial)status('Open this site in desktop Chrome to connect over USB.');
   render();

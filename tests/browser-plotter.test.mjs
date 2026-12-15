@@ -99,3 +99,61 @@ test('a reversal slows before the vertex and accelerates away from it',async()=>
   assert(Math.max(...speeds)>55);
   for(const i of [0,turn,turn+1,speeds.length-1])assert(speeds[i]<8);
 });
+
+test('board pacing uses the actual FIFO depth and understands idle and queued status', async () => {
+  for (const [version, depth, supported] of [
+    ['unknown', 1, false], ['2.4.3', 1, false], ['2.4.4', 1, true],
+    ['2.8.1', 1, true], ['3.0.0', 1, true], ['3.1.11', 8, false]
+  ]) {
+    const newer = version.startsWith('3.');
+    let busy = true;
+    const device = Object.create(EbbPort.prototype);
+    device.version = 'EBB Firmware Version ' + version;
+    device.command = async (command, match, trailingAck = false) => {
+      const answers = newer ? {'QU,3': 'QU,' + depth, QG: busy ? '01' : '00'}
+                            : {QM: busy ? 'QM,1,0,0,0' : 'QM,0,0,0,0'};
+      assert(command in answers);
+      assert.equal(trailingAck, command === 'QU,3');
+      assert(match.test(answers[command]));
+      return answers[command];
+    };
+    assert.equal(await device.hasSingleMotionSlot(), supported);
+    if (supported) {
+      assert.equal(await device.motionBusy(), true);
+      busy = false;
+      assert.equal(await device.motionBusy(), false);
+    }
+  }
+});
+
+test('one-slot board clocks successive moves and finishes before lifting or releasing motors', async () => {
+  let time = 0, outstanding = [], lastCommand, penDown = false;
+  const commands = [];
+  const device = {
+    hasSingleMotionSlot: async () => true,
+    motionBusy: async () => outstanding.some(end => end > time),
+    async command(command) {
+      outstanding = outstanding.filter(end => end > time);
+      commands.push(command);
+      if (command.startsWith('SM,')) {
+        if (outstanding.length === 2) time = outstanding.shift();
+        outstanding.push(Math.max(time, outstanding.at(-1) ?? 0) + Number(command.split(',')[1]));
+      } else {
+        assert.equal(outstanding.length, 0, 'pen and motor controls wait for the board');
+        if (command.startsWith('SP,')) {
+          penDown = command.startsWith('SP,0');
+          outstanding.push(time + Number(command.split(',')[2]));
+        }
+      }
+      lastCommand = command;
+    }
+  };
+  let timerWaitsDuringStroke = 0;
+  await plot([[[0,0],[90,0]]], device, {}, () => {}, async ms => {
+    if (penDown && lastCommand?.startsWith('SM,')) timerWaitsDuringStroke++;
+    time += Math.max(50, ms); // Simulate a late browser timer.
+  }, [100,100], {}, () => time);
+  assert(commands.filter(c => c.startsWith('SM,')).length > 40);
+  assert(timerWaitsDuringStroke <= 2, 'only the end of a stroke needs a timed drain');
+  assert.equal(commands.at(-1), 'EM,0,0');
+});

@@ -45,6 +45,28 @@ export class EbbPort {
     this.reader.releaseLock();
     this.onclose?.();
   }
+  // EBB 2.x has one waiting motion slot. EBB 3.x can be configured with
+  // a deeper FIFO; keep host pacing when that would queue a long run ahead.
+  async hasSingleMotionSlot() {
+    const version = /(?:firmware|version)[^0-9]*(\d+)\.(\d+)\.(\d+)/i.exec(this.version);
+    if (!version) return false;
+    const [major, minor, patch] = version.slice(1).map(Number);
+    if (major >= 3) {
+      const depth = await this.command('QU,3', /^(?:QU,)?\d+$/, true);
+      this.useGeneralStatus = true;
+      return Number(depth.replace(/^QU,/, '')) === 1;
+    }
+    return major === 2 && (minor > 4 || (minor === 4 && patch >= 4));
+  }
+  async motionBusy() {
+    if (this.useGeneralStatus) {
+      const status = await this.command('QG', /^[0-9a-f]{2}$/i);
+      return (parseInt(status, 16) & 0x09) !== 0; // executing or queued
+    }
+    const state = await this.command('QM', /^QM,[01],[01],[01],[01]$/);
+    const [, executing, , , queued] = state.split(',');
+    return executing === '1' || queued === '1';
+  }
   async buttonPressed() {
     return (await this.command('QB', /^[01]$/, true))==='1';
   }
