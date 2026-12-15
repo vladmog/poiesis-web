@@ -7,7 +7,7 @@ Open the drawing studio at **https://vladmog.github.io/poiesis-web/**. The publi
 1. Click the pen on the canvas, draw a stroke, and click **Done** to save it. You can also import a photo, turn it into pen paths, or use the graph to generate a drawing.
 2. In **Settings**, select your AxiDraw model and set the drawing speed, travel speed, and pen heights. Put paper in the drawing area and start with the carriage at home.
 3. Choose **Plot →** to review the drawing and any placement warnings. Click **Connect AxiDraw** and select **EiBotBoard** in Chrome’s device picker.
-4. Use **Plot selection** to choose all drawings, a paper, a region, or one drawing. Click **Plot**. You can switch tabs while plotting. Keep the Poiesis tab open and the computer awake. Use the plot controls to pause, resume, or stop. A completed plot returns the carriage home and releases the motors.
+4. Use **Plot selection** to choose all drawings, a paper, a region, or one drawing. Click **Plot**. You can switch tabs while plotting. Keep the Poiesis tab open and the computer awake. Use the plot controls to pause, resume, or stop. A completed plot returns the carriage home. The X/Y motors release on connection, after each jog or plot, and while paused. Leave the carriage in place between moves. If you move it by hand, park it at home and choose **Confirm carriage at home** before jogging or plotting again.
 
 Projects stay in this browser profile’s site storage. Reloading restores saved drawings. Clearing site data removes them. A project on localhost is separate from one created on the public site.
 

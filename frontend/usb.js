@@ -9,7 +9,7 @@ export function installUsbControls(worker) {
   let device=null, run=null, connecting=false, profile, down=false;
   const panel=document.createElement('section');
   panel.id='browser-plot-panel';
-  panel.innerHTML='<div class="row"><button id="usb-connect">Connect AxiDraw</button><button id="usb-simulator">Connect simulator</button></div><p class="hint">Park the carriage at home before connecting over USB.</p>';
+  panel.innerHTML='<div class="row"><button id="usb-connect">Connect AxiDraw</button><button id="usb-simulator">Connect simulator</button></div><p class="hint">Park the carriage at home before connecting. Motors release between moves. If you move the carriage by hand, return it home and choose Confirm carriage at home.</p>';
   $('plot-preflight').before(panel);
   const pause=document.createElement('button');
   pause.id='usb-pause';pause.textContent='Pause';pause.hidden=true;
@@ -89,23 +89,35 @@ export function installUsbControls(worker) {
       case 'move': {
         const path=[order.start,order.end].map(point=>point.map(v=>v*25.4));
         if(path[0].every((v,i)=>v===path[1][i]))break;
+        const checkBusy=await device.hasSingleMotionSlot() || device.useGeneralStatus;
+        let powered=false;
         let [x,y]=path[0];
         for(const step of trajectory(path,down?profile.drawSpeed:profile.travelSpeed,profile.accel*(down?40:60),false)){
           const [nx,ny]=step.point;
           const a=Math.round(80*(nx+ny))-Math.round(80*(x+y));
           const b=Math.round(80*(nx-ny))-Math.round(80*(x-y));
           if(a||b){
+            if(!powered){await device.command('EM,1,1');powered=true;}
             const ms=Math.max(step.ms,Math.ceil(Math.max(Math.abs(a),Math.abs(b))/25));
             await device.command(`SM,${ms},${a},${b}`);await sleep(ms);
           }
           [x,y]=step.point;
+        }
+        if(powered){
+          const deadline=performance.now()+2200;
+          while(checkBusy && await device.motionBusy()){
+            if(performance.now()>deadline)throw Error('Jog did not finish. Re-home before moving again.');
+            await sleep(10);
+          }
+          await device.command('EM,0,0');
         }
         break;
       }
       case 'run': {
         if(run)throw Error('A plot is already running.');
         const port=device;
-        const controls=run={id:order.id,paused:false,stop:false};
+        const controls=run={id:order.id,paused:false,stop:false,
+          onMotorPower:enabled=>worker.postMessage({event:'motorPower',id:order.id,enabled})};
         render();
         let error='';
         let lastUpdate=0;

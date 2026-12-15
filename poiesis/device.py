@@ -45,6 +45,7 @@ class Backend:
     """Low-level operations. Two implementations: real hardware and a mock."""
 
     is_mock = False
+    holds_idle_motors = True
     interactive_available = True
 
     def open(self, settings: Settings) -> str: raise NotImplementedError
@@ -417,7 +418,7 @@ class AxiDrawSession:
             self.position = (0.0, 0.0)
             self._last_known_position = (0.0, 0.0)
             self.position_known = True
-            self.motors_on = True
+            self.motors_on = self.backend.holds_idle_motors
             self.pen_is_up = True
             return self.status()
 
@@ -434,7 +435,7 @@ class AxiDrawSession:
                 self.settings = settings
             # The driver update() enables the motors. Defer hardware updates
             # while released so editing settings cannot silently lock the carriage.
-            if self.connected and self.motors_on and not self.plot.running:
+            if self.connected and not self.plot.running and (self.motors_on or not self.backend.holds_idle_motors):
                 self.backend.apply_settings(self.settings)
 
     @property
@@ -572,7 +573,7 @@ class AxiDrawSession:
             # Raise the pen first: never leave it resting on the paper.
             self.set_pen(True)
             self._last_known_position = self.position
-            if self.motors_on:
+            if self.motors_on or self.position_known:
                 self._known_at_release = self.position_known
             # A transport error can follow delivery of the release command.
             self.reference_epoch += 1
@@ -597,8 +598,9 @@ class AxiDrawSession:
             if assert_unmoved and not (self.position_known or self._known_at_release):
                 raise DeviceError("The last position is unknown. Re-establish the carriage home position.")
             self.backend.apply_settings(self.settings)
-            self.backend.set_motors(True)
-            self.motors_on = True
+            if self.backend.holds_idle_motors:
+                self.backend.set_motors(True)
+            self.motors_on = self.backend.holds_idle_motors
             if assert_unmoved:
                 self.position = self._last_known_position
                 self.position_known = True
@@ -625,7 +627,7 @@ class AxiDrawSession:
             self.firmware = self.backend.open(self.settings)
             self.backend.penup()
             self.pen_is_up = True
-            self.motors_on = True
+            self.motors_on = self.backend.holds_idle_motors
             self.position = (0.0, 0.0)
             self._last_known_position = (0.0, 0.0)
             self.position_known = True
@@ -788,6 +790,7 @@ class AxiDrawSession:
                 "reference_epoch": self.reference_epoch,
                 "pen_up": self.pen_is_up,
                 "motors_on": self.motors_on,
+                "automatic_motor_release": self.connected and not self.backend.holds_idle_motors,
                 "travel": [tx, ty],
                 "model": self.settings.model,
                 "model_label": MODELS.get(self.settings.model, MODELS[1])[0],

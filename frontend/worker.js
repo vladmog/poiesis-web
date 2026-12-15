@@ -43,6 +43,10 @@ onmessage=({data,ports:[port]})=>{
     try {
       if(data.event){
         py.globals.set('event_data',JSON.stringify(data));
+        if(data.event==='motorPower'){
+          py.runPython('event=json.loads(event_data); device.motor_power(event["id"],event["enabled"])');
+          return;
+        }
         if(data.event==='progress'){
           py.runPython('event=json.loads(event_data); device.progress(event["id"],event["position"],event["down"])');
           return;

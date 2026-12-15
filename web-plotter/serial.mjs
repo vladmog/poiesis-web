@@ -6,6 +6,7 @@ export class EbbPort {
     const device=new EbbPort(port);
     try {
       const version=await device.command('V', /^EBB.*(?:Firmware|Version)/i);
+      await device.command('EM,0,0');
       device.version=version;
       return device;
     } catch(error) {

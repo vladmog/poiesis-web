@@ -35,6 +35,8 @@ def estimate(svg, settings=None):
 
 class UsbBackend(MockBackend):
     """Stage interactive orders. The worker waits for USB before returning status."""
+    holds_idle_motors = False
+
     def __init__(self, orders):
         super().__init__()
         self.orders = orders
@@ -45,7 +47,6 @@ class UsbBackend(MockBackend):
     def open(self, settings):
         self._pos = (0., 0.)
         self.apply_settings(settings)
-        self.set_motors(True)
         return 'Browser USB'
 
     def close(self):
@@ -100,7 +101,7 @@ class BrowserSession(AxiDrawSession):
         self._require_ready()
         self._require_reference(expected_target, expected_reference_epoch, planned_travel)
         paths, options = geometry(svg, self.settings.plot_options())
-        options.update(strict_order=strict_order, release_motors=owner_id is None)
+        options.update(strict_order=strict_order)
         if not paths:
             raise DeviceError('There are no strokes to plot.')
         plan = describe(paths, options, self.mock)
@@ -134,10 +135,8 @@ class BrowserSession(AxiDrawSession):
             self.reference_epoch += 1
         else:
             self.position = self.backend._pos = self._last_known_position = (0., 0.)
-            if self.plot.owner_id is None:
-                self.motors_on = self.position_known = self._steps_valid = False
-                self._known_at_release = True
-                self.reference_epoch += 1
+            self.motors_on = False
+            self.position_known = True
         callback, self.complete_callback = self.complete_callback, None
         if callback:
             callback(self.plot.to_dict())
@@ -157,6 +156,10 @@ class BrowserSession(AxiDrawSession):
         if self.plot.running and ident == self.run_id:
             self.position = tuple(position)
             self.pen_is_up = not down
+
+    def motor_power(self, ident, enabled):
+        if self.plot.running and self.run_id == ident:
+            self.motors_on = enabled
 
     def pause_clock(self, ident, paused):
         if not self.plot.running or self.run_id != ident:

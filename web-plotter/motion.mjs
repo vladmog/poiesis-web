@@ -57,6 +57,13 @@ export async function plot(paths,device,controls,onProgress,delay=sleep,bed=[wid
   const {drawSpeed,travelSpeed,accel,penTimes,setup,penCommand}=motionSettings(settings);
   let pos=[0,0], down=false, horizon=0, nextPoll=0;
   const boardPacesMotion = await device.hasSingleMotionSlot?.();
+  let powered=false;
+  async function setPower(enabled){
+    if(powered===enabled)return;
+    await device.command(enabled?'EM,1,1':'EM,0,0');
+    powered=enabled;
+    controls.onMotorPower?.(enabled);
+  }
   async function drain(){
     if (!horizon) return;
     if (boardPacesMotion) {
@@ -88,8 +95,11 @@ export async function plot(paths,device,controls,onProgress,delay=sleep,bed=[wid
     if(!controls.paused&&!controls.stop)return false;
     await drain();
     const restore=down;await pen(false);
+    const wasPowered=powered;
+    await setPower(false);
     while(controls.paused&&!controls.stop)await delay(30);
     if(controls.stop)throw Error('Stopped. Return the carriage to home before another plot.');
+    if(wasPowered)await setPower(true);
     await pen(restore);return true;
   }
   async function follow(input){
@@ -123,14 +133,14 @@ export async function plot(paths,device,controls,onProgress,delay=sleep,bed=[wid
   }
   await check();
   for(const command of setup)await device.command(command);
-  await pen(false,true);await device.command('EM,1,1');
+  await pen(false,true);await setPower(true);
   for(const path of strokes(paths,settings)){
     await check();
     await follow([pos,path[0]]);await check();await pen(true);
     await follow(path);await pen(false);
   }
   await follow([pos,[0,0]]);
-  if(settings.release_motors!==false)await device.command('EM,0,0');
+  await setPower(false);
 }
 
 // The preview runs in the drawing worker. Use the USB planner's exact motion

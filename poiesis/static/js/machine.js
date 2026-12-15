@@ -191,8 +191,9 @@ export function render() {
   // forgotten about them, so they are the ones that go red.
   chip('chip-pen', st.pen_up ? 'Pen up' : 'Pen down',
        st.connected ? (st.pen_up ? 'on' : 'warn') : 'dim');
+  $('btn-motors-on').textContent = st.automatic_motor_release ? 'Confirm carriage unmoved' : 'Engage motors';
   chip('chip-motors', st.motors_on ? 'Motors on' : 'Motors off',
-       st.connected ? (st.motors_on ? 'on' : 'warn') : 'dim');
+       st.connected ? (st.motors_on ? 'on' : (st.automatic_motor_release ? 'dim' : 'warn')) : 'dim');
 
   // Two different situations wear the same "position unknown" label. A stop
   // leaves the motors on, so the EBB's step counters still hold; a motors-off
@@ -301,14 +302,15 @@ export function wire({ onMoved, onDocumentVersion: onVersion }) {
   };
 
   $('btn-motors-on').onclick = async () => {
-    const ok = await confirmBox('Turn motors on and restore position?',
+    const automatic = state.status?.automatic_motor_release;
+    const ok = await confirmBox(automatic ? 'Restore the last position?' : 'Turn motors on and restore position?',
       'Continue only if the carriage has not moved since the motors went off. '
       + 'Its previous position will be restored on your confirmation; the '
       + 'machine cannot detect whether the carriage moved.');
     if (!ok) return;
     guard(async () => {
       moved(await api('/api/motors', 'POST', { on: true, assert_unmoved: true }));
-      toast('Motors on. Previous position restored.');
+      toast(automatic ? 'Previous position restored.' : 'Motors on. Previous position restored.');
     });
   };
 

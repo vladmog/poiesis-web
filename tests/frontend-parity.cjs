@@ -71,8 +71,17 @@ const path = require('node:path');
     await page.click('#usb-connect');
     await waitForStatus(st=>st.target==='plotter');
     const machine=await page.evaluate(async()=>{
+      const power=()=>commands.filter(c=>c.startsWith('EM,'));
+      const connected=await call('status');
+      if(connected.motors_on || !connected.automatic_motor_release || power().join('|')!=='EM,0,0')
+        throw Error('USB connection did not start released');
+      commands.length=0;
       const start=await call('goto','POST',{x:.1,y:.2});
       const next=await call('jog','POST',{dx:.1,dy:0});
+      if(start.motors_on || next.motors_on || power().join('|')!=='EM,1,1|EM,0,0|EM,1,1|EM,0,0')
+        throw Error('Each manual move should power up and release independently');
+      commands.length=0;
+      await call('jog','POST',{dx:0,dy:0});
       const doc=await call('project');
       const page=doc.areas.find(p=>p.name==='Check');
       const comp='projects/'+doc.project.slug+'/composition';
@@ -84,9 +93,12 @@ const path = require('node:path');
       await call('pen_test','POST');
       const released=await call('motors','POST',{on:false});
       const restored=await call('motors','POST',{on:true,assert_unmoved:true});
+      if(power().includes('EM,1,1') || restored.motors_on)throw Error('Idle actions powered the motors');
       await call('home','POST');
+      commands.length=0;
       await call('settings','PUT',{penlift:3});
       await call('pen','POST',{action:'down'});await call('pen','POST',{action:'up'});
+      if(power().length)throw Error('Editing settings or moving the pen switched motor power');
       return {start:start.position,next:next.position,released:released.position_known,
         restored:restored.position,brushless:commands.some(c=>/^SP,0,\d+,2$/.test(c))&&commands.includes('SC,8,1')};
     });
@@ -95,7 +107,9 @@ const path = require('node:path');
     await page.locator('#plot-scope').selectOption('artwork:'+data.art);
     await page.click('#optimize-plot');await page.waitForFunction(()=>document.querySelector('#optimize-result').textContent.includes('→'));
     await page.click('#btn-plot');
-    await waitForStatus(st=>!st.busy && st.plot.report?.time_estimate>0);
+    const finished=await waitForStatus(st=>!st.busy && st.plot.report?.time_estimate>0);
+    assert.equal(finished.motors_on,false);assert.equal(finished.position_known,true);
+    assert.deepEqual(finished.position,[0,0]);
     assert(await page.evaluate(()=>commands.at(-1)==='EM,0,0'));
     console.log('Selected drawing plotted via the optimized route and released the virtual motors');
   }finally{await browser.close();}
