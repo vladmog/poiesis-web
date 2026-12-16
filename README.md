@@ -2,6 +2,12 @@
 
 Open the drawing studio at **https://vladmog.github.io/poiesis-web/**. The public site runs entirely in your browser, including drawing generation, the visual graph, and project storage. Use desktop Chrome to connect an AxiDraw over USB.
 
+## Move or back up a project
+
+Open **Contents**, tap the project name, then choose **Export ZIP**. Share or keep the resulting `.poiesis.zip` file intact. In either edition, open the same menu and choose **Import ZIP**. If the name already exists, **Make a copy** adds a numbered project. **Overwrite** replaces the named project and its undo history. **Cancel** leaves it alone.
+
+Save graph edits before exporting. The archive includes the saved project, referenced artwork and backgrounds, graph, variables and project program files. Review custom programs and source images before sharing. Only approve custom Python from a trusted source. Machine settings, installed fonts, undo history and the global library stay on the original device. Custom dependencies and fonts may need to be installed separately. The archive supports up to 4,096 files and 256 MiB compressed or expanded.
+
 ## Make your first plot
 
 1. Click the pen on the canvas, draw a stroke, and click **Done** to save it. You can also import a photo, turn it into pen paths, or use the graph to generate a drawing.

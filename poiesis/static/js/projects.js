@@ -48,8 +48,64 @@ export function render() {
   }
 }
 
+async function transfer(button, label, run) {
+  const original = button.textContent;
+  button.disabled = true;
+  button.textContent = label;
+  try { await guard(run); }
+  finally { button.disabled = false; button.textContent = original; }
+}
+
 export async function init(opts = {}) {
   onChanged = opts.onChanged;
+  const picker = $('project-zip');
+  $('project-import').onclick = () => picker.click();
+  picker.onchange = () => {
+    const file = picker.files[0];
+    picker.value = '';
+    if (!file) return;
+    transfer($('project-import'), 'Importing…', async () => {
+      if (file.size > 256 * 1024 ** 2) throw Error('Project ZIP exceeds 256 MiB.');
+      const headers = {'Content-Type':'application/zip'};
+      const send = () => fetch('/api/projects/import', {method:'POST', headers, body:file});
+      let response = await send();
+      let data = await response.json();
+      if (response.status === 409 && data.detail?.conflict) {
+        const {name, slug, conflict} = data.detail;
+        const choice = await confirmBox('Project already exists',
+          '“' + name + '” (' + slug + ') is already saved. Overwriting replaces its drawings, files and undo history. Making a copy keeps both.',
+          {ok:'Make a copy', alternative:'Overwrite'});
+        if (!choice) return;
+        headers['X-Poiesis-Decision'] = choice === 'alternative' ? conflict : 'copy';
+        response = await send();
+        data = await response.json();
+      }
+      if (response.status === 409 && data.detail?.trust) {
+        if (!await confirmBox('Trust this project?', 'This ZIP includes custom program files. Python can run on the computer hosting Studio when the project opens. Only confirm if you trust the sender.')) return;
+        headers['X-Poiesis-Trust'] = data.detail.trust;
+        response = await send();
+        data = await response.json();
+      }
+      if (data.detail?.conflict) throw Error('The project changed. Please import again.');
+      if (!response.ok) throw Error(data.detail || 'Could not import this ZIP.');
+      apply(data,{reset:true});
+      await refreshList();
+      render();
+      toast('Imported ' + data.project.name + '.');
+    });
+  };
+  $('project-export').onclick = () => transfer($('project-export'), 'Exporting…', async () => {
+    const slug = state.project.slug;
+    const response = await fetch('/api/project/export?slug=' + encodeURIComponent(slug));
+    if (!response.ok) throw Error((await response.json()).detail || 'Could not export project.');
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(await response.blob());
+    link.download = slug + '.poiesis.zip';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  });
   await refreshList();
 
   $('btn-project-new').onclick = () => guard(async () => {
