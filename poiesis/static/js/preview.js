@@ -205,6 +205,76 @@ function pathData(lines) {
   return path;
 }
 
+function canvasPieces(plan,jobView,reviewing,includeSketches=false) {
+  let pieces = jobView ? [] : plan?.pieces || [];
+  if (!jobView && !reviewing && !plan && state.pendingCanvasPieces) {
+    const placed=new Set(state.artworks.filter(a=>a.area || a.root_placed).map(a=>a.id));
+    pieces=state.pendingCanvasPieces.filter(p=>placed.has(p.artwork));
+  }
+  if (!reviewing && !jobView) pieces=editingPieces(pieces,includeSketches);
+  if(!reviewing && !jobView && state.graphPreviewPieces){
+    const ids=new Set(state.graphPreviewPieces.map(p=>p.artwork));
+    pieces=[...pieces.filter(p=>!ids.has(p.artwork) && !p.artwork?.startsWith('graph-output-')),...state.graphPreviewPieces];
+  }
+  const draft = !reviewing && (photoPreview || genPreview);
+  const ink = !plan && !reviewing && !state.graphPreviewPieces && !pieces.length && state.project?.opening_ink;
+  if (draft && !jobView && !ink && state.artworks.some(a=>a.id===draft.artwork && a.enabled)) {
+    // Replace the edited ink in its original paint order. Moving it past its
+    // siblings would detach their SVG nodes when the committed plan returns.
+    const index=pieces.findIndex(p=>p.artwork===draft.artwork);
+    pieces=pieces.slice();
+    // Program parameter previews carry only ink. Keep the placed frame until
+    // the new program parameters are committed and the planner refits it.
+    pieces[index<0 ? pieces.length : index]=draft===genPreview && index>=0
+      ? {...draft,effect_quad:pieces[index].effect_quad} : draft;
+  }
+  return {pieces,draft,ink};
+}
+
+export function exportDrawings(ids) {
+  // Only explicit drawing selections count. A selected paper never implies its children.
+  const selected=new Set(ids);
+  const drawings=state.artworks.filter(art=>selected.has(art.id));
+  const {pieces}=canvasPieces(state.plan,false,false,true);
+  const byId=new Map(pieces.map(piece=>[piece.artwork,piece]));
+  const width=(state.settings?.stroke_width_mm ?? 0.3)/25.4;
+  const svg=el('svg',{fill:'none',stroke:'black','stroke-width':width,
+    'stroke-linecap':'round','stroke-linejoin':'round'});
+  let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+  for(const art of drawings){
+    const piece=byId.get(art.id);
+    if(!piece?.polylines?.length)throw Error('No pen paths available for '+art.name+'.');
+    const [dx,dy]=canvasTools.plannedAreaOffset(piece) || [0,0];
+    for(const line of piece.polylines){
+      for(const [x,y] of line){
+        left=Math.min(left,x+dx);
+        right=Math.max(right,x+dx);
+        top=Math.min(top,y+dy);
+        bottom=Math.max(bottom,y+dy);
+      }
+    }
+    const path=el('path',{d:pathData(piece.polylines)});
+    if(dx || dy)path.setAttribute('transform','translate('+dx+' '+dy+')');
+    const title=el('title',{});
+    title.textContent=art.name;
+    path.append(title);
+    svg.append(path);
+  }
+  if(!Number.isFinite(left))throw Error('Select a drawing with pen paths to export.');
+  // The viewBox uses canvas inches. Include half a stroke on each side for round caps.
+  const w=right-left+width,h=bottom-top+width;
+  svg.setAttribute('viewBox',[left-width/2,top-width/2,w,h].join(' '));
+  svg.setAttribute('width',w+'in');
+  svg.setAttribute('height',h+'in');
+  const file=new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml'});
+  const link=document.createElement('a');
+  const name=drawings.length===1?drawings[0].name:state.project.name+' selection';
+  link.download=name.replace(/[\\/:*?"<>|]/g,'-').replace(/\.svg$/i,'')+'.svg';
+  link.href=URL.createObjectURL(file);
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+}
+
 // The pen samples already have canvas coordinates. Bridge the save and the
 // asynchronous plot estimate without inserting speculative ink into a plot plan.
 function frameBorder(frame){
@@ -317,28 +387,7 @@ export function draw() {
 
   // Draw each object separately so the ink is the selection target. A wider
   // transparent stroke makes thin pen lines practical to tap on a phone.
-  let pieces = jobView ? [] : plan?.pieces || [];
-  if (!jobView && !reviewing && !plan && state.pendingCanvasPieces) {
-    const placed=new Set(state.artworks.filter(a=>a.area || a.root_placed).map(a=>a.id));
-    pieces=state.pendingCanvasPieces.filter(p=>placed.has(p.artwork));
-  }
-  if (!reviewing && !jobView) pieces=editingPieces(pieces,false);
-  if(!reviewing && !jobView && state.graphPreviewPieces){
-    const ids=new Set(state.graphPreviewPieces.map(p=>p.artwork));
-    pieces=[...pieces.filter(p=>!ids.has(p.artwork) && !p.artwork?.startsWith('graph-output-')),...state.graphPreviewPieces];
-  }
-  const draft = !reviewing && (photoPreview || genPreview);
-  const ink = !plan && !reviewing && !state.graphPreviewPieces && !pieces.length && state.project?.opening_ink;
-  if (draft && !jobView && !ink && state.artworks.some(a=>a.id===draft.artwork && a.enabled)) {
-    // Replace the edited ink in its original paint order. Moving it past its
-    // siblings would detach their SVG nodes when the committed plan returns.
-    const index=pieces.findIndex(p=>p.artwork===draft.artwork);
-    pieces=pieces.slice();
-    // Program parameter previews carry only ink. Keep the placed frame until
-    // the new program parameters are committed and the planner refits it.
-    pieces[index<0 ? pieces.length : index]=draft===genPreview && index>=0
-      ? {...draft,effect_quad:pieces[index].effect_quad} : draft;
-  }
+  let {pieces,draft,ink}=canvasPieces(plan,jobView,reviewing);
   let lines = jobView ? [] : plan?.polylines || [];
   if(!reviewing && !jobView && plan?.pieces?.some(piece=>pendingDrawingDelete(piece.artwork))){
     let offset=0;

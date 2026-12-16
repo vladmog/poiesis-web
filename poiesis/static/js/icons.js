@@ -45,6 +45,7 @@ const PATHS = {
   dismiss:   '<path d="m3 3 10 10M3 13 13 3"/>',
   ungroup:   '<rect x="1.5" y="2" width="5" height="5"/><rect x="9.5" y="9" width="5" height="5"/>',
   group:     '<path d="M1.5 5V1.5H5m6 0h3.5V5m0 6v3.5H11m-6 0H1.5V11"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="8" width="4" height="4"/>',
+  exportSvg: '<path d="M3 6V1.5h7L13 4.5V6M10 1.5v3h3M8 6v6m-3-3 3 3 3-3M2 12v2.5h12V12"/>',
   saveCollection: '<rect x="1" y="1.5" width="4.5" height="3"/><rect x="8" y="1" width="4" height="2.8"/><rect x="1.3" y="7.4" width="3.2" height="4.7"/>'
                 + '<path d="M6.6 6h6.1l2.2 2.2v6.6H6.6Z"/>'
                 + '<path d="M8.6 6v3h3.2V6M8.6 14.8v-3.5h4.3v3.5"/>',

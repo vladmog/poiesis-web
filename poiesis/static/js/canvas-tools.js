@@ -260,6 +260,7 @@ function placeGroupButtons(frame,scene,viewport,occupied){
   const bar=$('canvas-group-actions');
   bar.hidden=!frame || !!gesture || saving;
   if(bar.hidden)return;
+  $('btn-group-export').hidden=!frame.value.artworks.some(id=>state.artworks.some(art=>art.id===id));
   bar.classList.toggle('has-parameter-selection',!!frame.value.groups.length);
   if(!frame.value.groups.length)renderEye($('btn-group-eye'),frame.value);
   const screen=worldCorners(frame).map(p=>{
@@ -614,6 +615,7 @@ function renderCanvasLabels(scene, viewport) {
   if (actions.hidden===showActions) actions.hidden=!showActions;
   if (showActions) {
     const {left,top,right,item,kind}=actionAnchor;
+    $('btn-canvas-export').hidden=kind!=='art';
     const saveCollection=$('btn-canvas-save-collection'), hideSave=kind!=='area';
     if (saveCollection.hidden!==hideSave) saveCollection.hidden=hideSave;
     renderEye($('btn-canvas-eye'),selection());
@@ -1391,6 +1393,9 @@ export function wire(options={}) {
     const glyph=icon(button.dataset.selectionIcon);
     glyph.setAttribute('aria-hidden','true');
     button.replaceChildren(glyph);
+  }
+  for(const button of document.querySelectorAll('[data-selection-icon="exportSvg"]')){
+    button.onclick=()=>guard(()=>hooks.exportDrawings(selection().artworks));
   }
   $('btn-canvas-duplicate').onclick=async()=>{
     const kind=state.canvasFocus;

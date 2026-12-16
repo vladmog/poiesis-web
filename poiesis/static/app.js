@@ -858,6 +858,7 @@ async function boot() {
   studio.wire({ onChanged: () => doPlan('all', true) });
   effects.wire(() => doPlan(state.scope.scope, true));
   canvasTools.wire({
+    exportDrawings:preview.exportDrawings,
     openObjectRotation,
     onProgramLabel:id=>plan.revealCanvasRow('program',id,state.project.visual_graph?.nodes.find(n=>n.id===id)?.settings.area),
     onDrawingTarget:(source,id)=>studio.openAdd(source,id,true),
