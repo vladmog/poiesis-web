@@ -38,9 +38,9 @@ def source(project, image):
     return photo_source.asset_path(project.path, image["asset"]), image["settings"]
 
 
-def as_raster(project, image):
+def as_raster(project, image, background="white"):
     try:
-        return image_effects.render(*source(project, image))
+        return image_effects.render(*source(project, image), background)
     except OSError as exc:
         raise ValueError("Cannot read the captured image") from exc
 
@@ -61,9 +61,10 @@ def convert_photos(project, images, style, options):
         for image in items:
             quad = image["quad"]
             width, height = quad_mean_extent(quad)
-            raster = as_raster(project, image)
+            background = photo_source.paper_color(opts["polarity"])
+            raster = as_raster(project, image, background)
             # Transparent gaps (including refracted edge rays) are blank paper.
-            paper = Image.new("RGB", raster.size, "white")
+            paper = Image.new("RGB", raster.size, background)
             paper.paste(raster, mask=raster.getchannel("A"))
             local = photo_source.render(paper.convert("L"), width, height, opts)
             points += sum(map(len, local))

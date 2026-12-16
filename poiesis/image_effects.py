@@ -164,13 +164,13 @@ def _apply(image, fx, width_mm, height_mm):
 
 
 @lru_cache(maxsize=4)
-def render(path, settings):
+def render(path, settings, background="white"):
     cfg = json.loads(settings)
     if cfg.get("graph_effects"):
         fx = cfg["graph_effects"].pop()
         if not cfg["graph_effects"]:
             del cfg["graph_effects"]
-        previous = render(path, json.dumps(cfg, sort_keys=True))
+        previous = render(path, json.dumps(cfg, sort_keys=True), background)
         return _apply(previous, fx, *cfg["size"])
     if cfg["crop"]:
         bg = paper_background.Background.model_validate(cfg["crop"])
@@ -178,7 +178,7 @@ def render(path, settings):
         with Image.open(source) as image:
             raster = image.convert("RGBA")
     else:
-        raster = _frame(photo_source.decode(path)[0].convert("RGBA"),cfg["size"],cfg["frame"])
+        raster = _frame(photo_source.decode(path, background=background)[0].convert("RGBA"),cfg["size"],cfg["frame"])
     for fx in cfg["stack"]:
         raster = _apply(raster,fx,*cfg["size"])
     return raster

@@ -1,3 +1,4 @@
+import * as segment from './segment.js';
 // A photo's source framing and drawing parameters stay independent.
 import {$, api, toast, upload} from './api.js';
 import { plotLocks,selectedArtwork, effectiveArea, state, applyProjectState} from './store.js';
@@ -227,6 +228,8 @@ export function render() {
   const opts=localValues(art), busy=blocked() || replacing.has(key);
   $('photo-replace').textContent=replacing.has(key) ? 'Replacing…' : 'Replace photo';
   $('photo-replace').disabled=busy;
+  segment.set($('photo-polarity'),opts.polarity ?? 'dark_on_light');
+  segment.disable($('photo-polarity'),busy);
   $('photo-style-select').value=opts.style;
   $('photo-fit').value=opts.frame;
   $('photo-style-select').disabled=$('photo-fit').disabled=busy;
@@ -373,6 +376,9 @@ function wireCanvas() {
 export function wire(opts={}) {
   onChanged=opts.onChanged;
   wireReplacement();
+  const polarity=$('photo-polarity');
+  segment.wire(polarity);
+  polarity.onchange=()=>{change({polarity:segment.value(polarity)});commit();};
   ranges.forEach(makeRange);
   wireCenterPad($('photo-pad'),(x,y)=>{change({spiral_center_x:x,spiral_center_y:y});commit();});
   $('photo-pad').addEventListener('pickcancel',render);

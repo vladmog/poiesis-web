@@ -16,6 +16,15 @@ export function mediaNumber(n,def,key,port,wired,save){
 }
 
 export function mediaOptions(card,n,save){
+  if(n.kind.startsWith('photo_') && n.kind!=='photo_sample'){
+    const polarity=node('select');
+    polarity.setAttribute('aria-label','Ink and paper');
+    polarity.add(new Option('Dark on light','dark_on_light'));
+    polarity.add(new Option('Light on dark','light_on_dark'));
+    polarity.value=n.settings.polarity ?? 'dark_on_light';
+    polarity.onchange=()=>{n.settings.polarity=polarity.value;save();};
+    card.append(polarity);
+  }
   if(n.kind==='fx_warp'){
     const axis=node('select');axis.setAttribute('aria-label','Warp direction');
     for(const value of ['x','y'])axis.add(new Option('Along '+value.toUpperCase(),value));

@@ -208,7 +208,8 @@ def media_catalog():
 
     nodes = {"element_image": Component("Element image", {"elements": "element"}, "image", {})}
     for style, (title, defaults) in PHOTO_STYLES.items():
-        nodes["photo_" + style] = media_component(title, "photo", "element|image", "ink", defaults)
+        nodes["photo_" + style] = media_component(
+            title, "photo", "element|image", "ink", {**defaults, "polarity": "dark_on_light"})
     for kind, title in EFFECT_TITLES.items():
         fx, = validate_stack([{"type": kind, "id": "preset"}])
         defaults = {k: v for k, v in fx.items() if k not in ("type", "enabled", "id")}

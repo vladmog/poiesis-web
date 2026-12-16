@@ -457,6 +457,10 @@ output(translate(targets, pos[0], pos[1]))</pre></details>
           <button id="btn-cad-edit" class="wide" hidden>Edit 3D view</button>
           <div id="photo-style" class="photo-controls">
             <div class="field"><label for="photo-style-select">Plot style</label><select id="photo-style-select" name="style"><option value="waves">Squiggle lines</option><option value="stipple">Stipple</option><option value="spiral">Spiral</option><option value="scribble">Continuous scribble</option></select></div>
+            <div id="photo-polarity" class="segmented two" role="group" aria-label="Ink and paper">
+              <button type="button" data-value="dark_on_light">Dark on light</button>
+              <button type="button" data-value="light_on_dark">Light on dark</button>
+            </div>
             <div id="photo-picker" class="spiral-picker" hidden><label>Spiral center</label><div id="photo-pad" class="spiral-pad" role="img" aria-label="Tap or drag to place the spiral center"><span></span></div><button type="button" id="photo-pick-canvas">Pick on canvas</button></div><div id="photo-parameters"></div>
           </div>
           <div id="gen-editor" style="display:none">

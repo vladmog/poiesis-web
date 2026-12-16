@@ -60,6 +60,8 @@ def _photo_range(key):
 
 
 class PhotoOptions(StrictModel):
+    polarity: Literal["dark_on_light", "light_on_dark"] | None = Field(
+        None, description="Use more ink in shadows (default) or highlights (light ink on dark paper).")
     style: Literal["waves", "scribble", "spiral", "stipple"] | None = None
     frame: Literal["fit", "fill", "stretch"] | None = None
     zoom: FiniteFloat | None = _photo_range("zoom")

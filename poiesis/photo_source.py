@@ -22,7 +22,7 @@ MAX_PIXELS = 50_000_000
 MAX_SPIRAL_SAMPLES = 1_400_000
 DEFAULTS = {"style": "waves", "frame": "fill", "zoom": 1.0, "offset_x": 0.0,
             "offset_y": 0.0, "spacing_mm": 3.0, "amplitude": .7,
-            "contrast": 1.0, "density": 1.0}
+            "contrast": 1.0, "density": 1.0, "polarity": "dark_on_light"}
 RANGES = {"zoom": (1, 8), "offset_x": (-1, 1), "offset_y": (-1, 1),
           "spacing_mm": (.8, 10), "amplitude": (0, 1), "contrast": (.25, 3),
           "density": (.2, 2), "wavelength_mm": (.5, 20), "amplitude_mm": (0, 5), "spiral_amplitude": (0, 2),
@@ -35,6 +35,8 @@ def options(current=None, changes=None):
         raise ValueError("Unknown photo setting")
     if result["style"] not in ("waves", "stipple", "spiral", "scribble"):
         raise ValueError("Unknown photo plot style")
+    if result["polarity"] not in ("dark_on_light", "light_on_dark"):
+        raise ValueError("Choose dark on light or light on dark")
     if result["frame"] not in ("fit", "fill", "stretch"):
         raise ValueError("Choose Fit, Fill or Stretch")
     for key, (low, high) in RANGES.items():
@@ -59,7 +61,7 @@ def options(current=None, changes=None):
     return result
 
 
-def decode(source):
+def decode(source, *, background="white"):
     """Retain original file bytes separately; use a bounded, oriented working raster."""
     try:
         with Image.open(source, formats=list(FORMATS)) as original:
@@ -72,7 +74,7 @@ def decode(source):
             size = original.size
             original.thumbnail((2048, 2048), Image.Resampling.LANCZOS)
             rgba = original.convert("RGBA")
-            rgb = Image.new("RGB", original.size, "white")
+            rgb = Image.new("RGB", original.size, background)
             rgb.paste(rgba, mask=rgba.getchannel("A"))
             return rgb, size, FORMATS[fmt]
     except Image.DecompressionBombError as exc:
@@ -92,8 +94,8 @@ def asset_path(project_path, name):
 
 
 @lru_cache(maxsize=6)
-def _luminance(path, stamp):
-    rgb, _, _ = decode(path)
+def _luminance(path, stamp, polarity):
+    rgb, _, _ = decode(path, background=paper_color(polarity))
     return rgb.convert("L")
 
 
@@ -241,7 +243,14 @@ def _spiral(image, pitch, opts):
 RENDERERS = {"waves": _waves, "stipple": _stipple, "spiral": _spiral, "scribble": render_scribble}
 
 
+def paper_color(polarity):
+    return "black" if polarity == "light_on_dark" else "white"
+
+
 def render(source, width, height, opts):
+    # All styles, including scribble's gradient guide, work in dark-ink space.
+    if opts.get("polarity") == "light_on_dark":
+        source = ImageOps.invert(source)
     image = FramedImage(source, width, height, opts)
     w, h = image.right - image.left, image.bottom - image.top
     if w <= 0 or h <= 0:
@@ -286,7 +295,7 @@ def refresh(art, quad, project_path):
     if art._cache.get("photo_render") == key:
         return
     def draw():
-        pixels = _luminance(path, stamp)
+        pixels = _luminance(path, stamp, opts["polarity"])
         return render(pixels, width, height, opts), None
 
     member.polylines, _ = path_cache.rendered(project_path, key, draw)
