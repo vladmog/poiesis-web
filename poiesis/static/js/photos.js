@@ -82,6 +82,7 @@ function change(values) {
   if (!edit) edit={key,id:art.id,slug:state.project.slug,rev:0,values:{...localValues(art)}};
   if (Object.entries(values).every(([k,v])=>edit.values[k]===v)) return;
   edit.values={...edit.values,...values};
+  if (values.style && values.style!=='spiral') edit.values.spacing_mm=Math.max(.8,edit.values.spacing_mm);
   edit.rev++;
   if (awaitingPlan?.key===key) awaitingPlan=null;
   edits.set(key,edit);
@@ -237,6 +238,7 @@ export function render() {
   for (const [name,,,,,format] of ranges) {
     const input=$('photo-'+name);
     const spiral=opts.style==='spiral';
+    if(name==='spacing_mm')input.min=spiral ? .5 : .8;
     const center=name.startsWith('spiral_center_');
     const physicalWave=center || name==='spiral_amplitude' || name==='wavelength_mm';
     input.parentElement.hidden=name==='smoothness' ? opts.style!=='scribble' : physicalWave ? !spiral : name==='density' ? spiral : name==='waves_amplitude' && opts.style!=='waves';
