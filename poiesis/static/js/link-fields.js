@@ -1,9 +1,9 @@
 // Semantic field keys are independent of inspector position or display text.
 const defaults={size_in:.25,line_spacing:1.6,hatch_spacing_mm:.5,hatch_angle:0,spiral_center_x:.5,spiral_center_y:.5,
-  spacing_mm:3,contrast:1,zoom:1,density:1,spiral_amplitude:.7,waves_amplitude:.686,wavelength_mm:1};
+  smoothness:0,spacing_mm:3,contrast:1,zoom:1,density:1,spiral_amplitude:.7,waves_amplitude:.686,wavelength_mm:1};
 const titles={text:'Text',size_in:'Text height (in)',line_spacing:'Line spacing',hatch_spacing_mm:'Hatch spacing (mm)',hatch_angle:'Hatch angle (°)',
   spiral_center_x:'Spiral center X',spiral_center_y:'Spiral center Y',density:'Density',contrast:'Contrast',zoom:'Photo zoom',
-  spacing_mm:'Line spacing (mm)',wavelength_mm:'Wavelength (mm)',spiral_amplitude:'Wave amplitude',waves_amplitude:'Wave amplitude'};
+  smoothness:'Smoothness',spacing_mm:'Line spacing (mm)',wavelength_mm:'Wavelength (mm)',spiral_amplitude:'Wave amplitude',waves_amplitude:'Wave amplitude'};
 
 export function linkFields(art){
   if(!art || art.merged)return [];
@@ -16,6 +16,7 @@ export function linkFields(art){
     opts=member.photo_options || {};keys=['spacing_mm','contrast','zoom'];
     if(opts.style==='spiral')keys.push('spiral_center_x','spiral_center_y','spiral_amplitude','wavelength_mm');
     else keys.push('density',...(opts.style==='waves'?['waves_amplitude']:[]));
+    if(opts.style==='scribble')keys.push('smoothness');
   }else return [];
   return keys.map(field=>{
     const styleField=art.kind==='photo' && ['density','spacing_mm'].includes(field);

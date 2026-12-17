@@ -56,6 +56,36 @@ def _ink_map(pixels, tone_curve):
     return residual, candidates, ink_budget
 
 
+def _round_turns(path, amount):
+    """Trim adjoining lines equally and join with tangent quadratic arcs.
+
+    Each arc lies inside its three source vertices. Half a step is the
+    maximum trim, so adjacent arcs can meet but never overlap along a step.
+    """
+    if not amount or len(path) < 3:
+        return path
+    trim = amount * .5
+    result = [path[0]]
+    for i in range(1, len(path) - 1):
+        x, y = path[i]
+        ax, ay = path[i - 1]
+        bx, by = path[i + 1]
+        ux, uy = trim * (ax - x), trim * (ay - y)
+        vx, vy = trim * (bx - x), trim * (by - y)
+        if i == 1 or amount < 1:
+            result.append((x + ux, y + uy))
+        # Maximum midpoint error falls quadratically with subdivision.
+        # Aim for 0.04 mm, bounding the point count even on long plots.
+        error = math.hypot(ux + vx, uy + vy) / 4
+        segments = min(9, max(1, math.ceil(math.sqrt(error * 25.4 / .04))))
+        for j in range(1, segments + 1):
+            t = j / segments
+            a, b = (1 - t)**2, t*t
+            result.append((x + a*ux + b*vx, y + a*uy + b*vy))
+    result.append(path[-1])
+    return result
+
+
 def render_scribble(image, pitch, opts):
     """Guide one pen through remaining image darkness and debit ink along each stroke."""
     width, height = image.right - image.left, image.bottom - image.top
@@ -94,6 +124,10 @@ def render_scribble(image, pitch, opts):
     luminance = guide.tobytes()
     turn_cost = [52 * ((turn - count * .15) / (count * .27))**2
                  for turn in range(count // 2 + 1)]
+    smooth = opts.get("smoothness", 0.)
+    # Prefer a continuing bend over a rapid left-right zigzag. Keep tone
+    # and edge guidance dominant, and allow sharp turns at the boundary.
+    momentum = 0.
     goal = None
     for _ in range(steps):
         origin = (y // 2) * cols + x // 2
@@ -121,6 +155,9 @@ def render_scribble(image, pitch, opts):
             turn = min(turn, count - turn)
             # The stock turns about 54 degrees at the median, in either direction.
             score = ink + rng.uniform(0, 35) - turn_cost[turn]
+            if smooth:
+                signed = (k - heading + count // 2) % count - count // 2
+                score -= smooth * 150 * ((signed - momentum) / (count * .22))**2
             variation = abs(luminance[origin + a] - luminance[origin + e])
             score -= 4 * variation
             if goal:
@@ -144,8 +181,11 @@ def render_scribble(image, pitch, opts):
             if i >= cols and i < (rows - 1) * cols and i % cols not in (0, cols - 1):
                 for neighbor in (i - cols, i + cols, i - 1, i + 1):
                     residual[neighbor] = max(-160, residual[neighbor] - side_ink)
+        if smooth:
+            bend = (best - heading + count // 2) % count - count // 2
+            momentum = .45 * momentum + .55 * bend
         x, y, heading = x + dx, y + dy, best
         if goal and math.hypot(goal[0] - x, goal[1] - y) < 1.6 * RADIUS:
             goal = None
         path.append((image.left + x * unit, image.top + y * unit))
-    return [path] if len(path) >= 2 else []
+    return [_round_turns(path, smooth)] if len(path) >= 2 else []

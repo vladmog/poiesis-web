@@ -186,7 +186,7 @@ PHOTO_STYLES = {
     "stipple": ("Stipple", {"spacing_mm": 3., "density": 1., "contrast": 1.}),
     "spiral": ("Spiral", {"spacing_mm": 3., "spiral_amplitude": .9 * .7, "wavelength_mm": 1.,
                           "spiral_center_x": .5, "spiral_center_y": .5, "contrast": 1.}),
-    "scribble": ("Continuous scribble", {"spacing_mm": 3., "density": 1., "contrast": 1.}),
+    "scribble": ("Continuous scribble", {"spacing_mm": 3., "smoothness": 0., "density": 1., "contrast": 1.}),
 }
 EFFECT_TITLES = {"fluted_glass": "Fluted glass", "warp": "Warp", "grid": "Grid shuffle",
                  "perlin": "Perlin noise", "crop": "Crop"}

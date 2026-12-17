@@ -17,6 +17,7 @@ export function uploadPhoto(file,area=effectiveArea()?.id,project=state.project.
 
 const ranges = [
   ['spacing_mm', 'Line spacing', .8, 10, .1, v => v.toFixed(1)+' mm'],
+  ['smoothness', 'Smoothness', 0, 1, .01, v => Math.round(v*100)+'%'],
   ['density', 'Density', .2, 2, .05, v => v.toFixed(2)+'×'],
   ['waves_amplitude', 'Wave amplitude', 0, 2, .01, v => v.toFixed(2)],
   ['wavelength_mm', 'Wavelength', .5, 20, .1, v => v.toFixed(1)+' mm'],
@@ -238,9 +239,9 @@ export function render() {
     const spiral=opts.style==='spiral';
     const center=name.startsWith('spiral_center_');
     const physicalWave=center || name==='spiral_amplitude' || name==='wavelength_mm';
-    input.parentElement.hidden=physicalWave ? !spiral : name==='density' ? spiral : name==='waves_amplitude' && opts.style!=='waves';
+    input.parentElement.hidden=name==='smoothness' ? opts.style!=='scribble' : physicalWave ? !spiral : name==='density' ? spiral : name==='waves_amplitude' && opts.style!=='waves';
     if(input.parentElement.hidden)continue;
-    const value=opts[name] ?? (name==='spiral_amplitude'
+    const value=opts[name] ?? (name==='smoothness' ? 0 : name==='spiral_amplitude'
       ? (opts.amplitude_mm != null ? 2*opts.amplitude_mm/opts.spacing_mm : .9*opts.amplitude)
       : center ? .5 : name==='waves_amplitude' ? .98*opts.amplitude : 1/opts.density);
     input.value=value; input.disabled=busy;

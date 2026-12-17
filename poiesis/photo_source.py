@@ -23,7 +23,7 @@ MAX_SPIRAL_SAMPLES = 1_400_000
 DEFAULTS = {"style": "waves", "frame": "fill", "zoom": 1.0, "offset_x": 0.0,
             "offset_y": 0.0, "spacing_mm": 3.0, "amplitude": .7,
             "contrast": 1.0, "density": 1.0, "polarity": "dark_on_light"}
-RANGES = {"zoom": (1, 8), "offset_x": (-1, 1), "offset_y": (-1, 1),
+RANGES = {"smoothness": (0, 1), "zoom": (1, 8), "offset_x": (-1, 1), "offset_y": (-1, 1),
           "spacing_mm": (.8, 10), "amplitude": (0, 1), "contrast": (.25, 3),
           "density": (.2, 2), "wavelength_mm": (.5, 20), "amplitude_mm": (0, 5), "spiral_amplitude": (0, 2),
           "spiral_center_x": (0, 1), "spiral_center_y": (0, 1), "waves_amplitude": (0, 2)}

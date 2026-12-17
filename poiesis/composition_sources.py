@@ -75,6 +75,7 @@ class PhotoOptions(StrictModel):
     amplitude_mm: FiniteFloat | None = _photo_range("amplitude_mm")
     wavelength_mm: FiniteFloat | None = _photo_range("wavelength_mm")
     amplitude: FiniteFloat | None = _photo_range("amplitude")
+    smoothness: FiniteFloat | None = _photo_range("smoothness")
     density: FiniteFloat | None = _photo_range("density")
     contrast: FiniteFloat | None = _photo_range("contrast")
 
