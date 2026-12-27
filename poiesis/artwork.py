@@ -284,6 +284,12 @@ class Artwork:
     # --- placement ---
 
     def fitting_space(self, quad, outline=(), seams=()):
+        # Size matrix circles and physical hatch gaps in the final frame.
+        # Stretching a paper-sized board would distort both on a free resize.
+        if (self.canvas_frame and quad is not None and self.kind == GEN
+                and self.members[0].generator == "fretboard_matrix"):
+            from .areas import project_into
+            return project_into(quad, self.canvas_frame), (), ()
         if self.canvas_frame and self.reference:
             return self.reference["quad"], self.reference["outline"], self.reference["seams"]
         return quad, outline, seams

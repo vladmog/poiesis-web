@@ -1551,3 +1551,10 @@ dialog.matrix-editor {width:min(92vw,960px);max-height:90dvh;background:var(--bg
 /* Corner brackets have independent dimensions. Keep the full-frame settings
    intact when switching styles. */
 .gen-form:has(> [data-parameter-field="corner_length"]:not([hidden])) > :is([data-parameter-field="thickness"], [data-parameter-field="inset"], [data-parameter-field="repeat"]) {display:none!important}
+
+.matrix-modes {display:flex;gap:4px}
+.matrix-modes button {flex:1}
+.matrix-modes button[aria-pressed=true] {background:var(--fg);color:var(--bg)}
+.matrix-cells.editing-color button:disabled {opacity:.16;border-color:var(--fg)}
+.matrix-cells.editing-color button:enabled {opacity:1;background:var(--bg);border-color:var(--fg);color:var(--fg);box-shadow:none}
+.matrix-cells.editing-color button[aria-pressed=true] {background:var(--interval);color:#fff;border-color:var(--interval);text-shadow:0 0 3px #000,0 0 2px #000}

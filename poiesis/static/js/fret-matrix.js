@@ -21,6 +21,8 @@ export function matrixForm(form,preview,commit){
   const field=k=>form.querySelector('[data-parameter-field="'+k+'"]');
   const first=input('first_fret'),last=input('last_fret');
   for(const key of ['first_fret','last_fret','positions','tuning'])field(key).style.display='none';
+  const uncolored=input('uncolored');
+  if(uncolored)field('uncolored').style.display='none';
   const controls=document.createElement('section');
   controls.className='matrix-controls';
   controls.innerHTML=`
@@ -131,6 +133,21 @@ export function matrixForm(form,preview,commit){
     const dialog=document.createElement('dialog');
     dialog.className='matrix-editor';
     const saved=new Set(), sources=new Set();
+    const muted=new Set(uncolored?.value.match(/\S+/g)||[]);
+    let coloring=false, markerEdits=false;
+    const originalMode=input('markers').value;
+    function setColor(key,on){
+      if(on)muted.delete(key);else muted.add(key);
+    }
+    function editColor(key,matching){
+      const on=muted.has(key);
+      if(matching){
+        cells.forEach((cell,k)=>{
+          if(!cell.disabled && pitch(k)===pitch(key))setColor(k,on);
+        });
+      }else setColor(key,on);
+      show();
+    }
     for(const token of input('positions').value.match(/\S+/g)||[]){
       if(token.startsWith('+'))sources.add(token.slice(1));
       saved.add(token.replace(/^\+/, ''));
@@ -149,6 +166,8 @@ export function matrixForm(form,preview,commit){
       return (rows[row]+fret)%12;
     }
     function toggleMatches(key){
+      if(coloring)return editColor(key,true);
+      markerEdits=true;
       saved.add(key);
       if(!sources.delete(key)){
         for(const other of sources)if(pitch(other)===pitch(key))sources.delete(other);
@@ -192,41 +211,75 @@ export function matrixForm(form,preview,commit){
         const key=row+':'+fret,n=(rows[row]+fret)%12,i=(n-root+12)%12;
         const cell=button(input('labels').value==='notes'?notes[n]:intervals[i],e=>{
           if(e.detail && cell.skipTap)return;
+          if(coloring)return editColor(key,false);
+          markerEdits=true;
           sources.delete(key);
           if(saved.has(key))saved.delete(key);else saved.add(key);
           show();
         });
         allowHold(cell,key);
         cell.setAttribute('aria-label','Row '+(row+1)+', fret '+fret+', '+notes[n]);
-        if(input('colors').checked)cell.style.setProperty('--marker',colors[i]);
+        cell.style.setProperty('--interval',colors[i]);
         cells.set(key,cell);grid.append(cell);
       }
     }
     const done=button('Done',()=>{
-      input('positions').value=[...saved].map(k=>sources.has(k)?'+'+k:k).join(' ');
-      input('markers').value=saved.size?'selected':'none';
+      if(markerEdits){
+        input('positions').value=[...saved].map(k=>sources.has(k)?'+'+k:k).join(' ');
+        input('markers').value=saved.size?'selected':'none';
+      }
+      if(uncolored)uncolored.value=[...muted].join(' ');
       dialog.close();refresh();commit();
     });
-    const unlink=button('Hide copies',()=>{sources.clear();show()});
+    const modes=document.createElement('div');
+    modes.className='matrix-modes';
+    const markers=button('Markers',()=>{coloring=false;show()});
+    const color=button('Color',()=>{coloring=true;show()});
+    if(uncolored)modes.append(markers,color);
+    const help=document.createElement('p');
+    const unlink=button('Hide copies',()=>{markerEdits=true;sources.clear();show()});
+    function setAll(on){
+      if(coloring){
+        cells.forEach((b,k)=>{if(!b.disabled)setColor(k,on)});
+      }else{
+        markerEdits=true;
+        if(on)cells.forEach((_,k)=>saved.add(k));
+        else {saved.clear();sources.clear()}
+      }
+      show();
+    }
+    const all=button('',()=>setAll(true)), clear=button('',()=>setAll(false));
     function show(){
       const linked=new Set([...sources].map(pitch));
       let count=0;
+      grid.classList.toggle('editing-color',coloring);
+      markers.setAttribute('aria-pressed',String(!coloring));
+      color.setAttribute('aria-pressed',String(coloring));
       cells.forEach((b,key)=>{
         const state=sources.has(key)?'source':saved.has(key)?'kept':linked.has(pitch(key))?'copy':'hidden';
-        b.dataset.marker=state;
-        b.setAttribute('aria-pressed',String(state!=='hidden'));
-        b.setAttribute('aria-description',state);
-        if(state!=='hidden')count++;
+        const visible=markerEdits||originalMode==='selected'?state!=='hidden':originalMode==='all';
+        const filled=visible&&!muted.has(key);
+        b.dataset.marker=coloring?(visible?'kept':'hidden'):state;
+        b.disabled=coloring&&!visible;
+        b.style.setProperty('--marker',input('colors').checked&&!muted.has(key)?'var(--interval)':'var(--fg)');
+        b.setAttribute('aria-pressed',String(coloring?filled:state!=='hidden'));
+        b.setAttribute('aria-description',coloring?(visible?(filled?'Colored':'Outline only'):'Hidden'):state);
+        if(visible)count++;
       });
-      unlink.hidden=!sources.size;
-      done.textContent='Keep '+count;
+      unlink.hidden=coloring||!sources.size;
+      all.textContent=coloring?'Color all':'Select all shown';
+      clear.textContent=coloring?'Clear colors':'Clear all';
+      help.textContent=coloring?
+        (count?'Tap to change a fill. Hold to change all matching notes on this board.':'Choose markers in Markers first.')+
+        (input('colors').checked?'':' Interval colors is off. Your choices will show when you turn it on.'):
+        'Tap to keep a marker. Hold to show matching notes. Hold the double ring again to hide its dashed copies. Tap a copy to keep it.';
+      done.textContent=coloring?'Done':markerEdits||originalMode==='selected'?'Keep '+count:'Done';
       done.disabled=!input('grid').checked && !count;
     }
-    dialog.innerHTML='<h3>Edit markers</h3><p>Tap to keep a marker. Hold to show matching notes. Hold the double ring again to hide its dashed copies. Tap a copy to keep it.</p>';
+    dialog.innerHTML='<h3>Edit markers</h3>';
     const bar=document.createElement('div');bar.className='matrix-summary';
-    bar.append(button('Select all shown',()=>{cells.forEach((_,k)=>saved.add(k));show()}),
-      button('Clear all',()=>{saved.clear();sources.clear();show()}),unlink,button('Cancel',()=>dialog.close()),done);
-    dialog.append(grid,bar);document.body.append(dialog);
+    bar.append(all,clear,unlink,button('Cancel',()=>dialog.close()),done);
+    dialog.append(modes,help,grid,bar);document.body.append(dialog);
     dialog.onclose=()=>{cancelPress();dialog.remove()};show();dialog.showModal();
   }
 }

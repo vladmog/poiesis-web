@@ -28,6 +28,7 @@ PARAMS = [
     dict(key="markers", type="choice", label="Markers", default="all",
          choices=[["all","All"],["selected","Selected positions"],["none","None"]]),
     dict(key="positions", type="string", label="Positions", default=""),
+    dict(key="uncolored", type="string", label="Uncolored positions", default=""),
     dict(key="labels", type="choice", label="Labels", default="intervals",
          choices=[["intervals","Intervals"],["notes","Notes"],["blank","Blank"]]),
     dict(key="colors", type="bool", label="Interval colors", default=True),
@@ -119,6 +120,7 @@ def generate(p, ctx):
         raise ValueError("Last fret must be at or above the first fret.")
     pitches = tuning(p.tuning, p.rows)
     selected = set(p.positions.split())
+    uncolored = set(p.uncolored.split())
     linked = set()
     for token in selected:
         if token.startswith("+"):
@@ -175,6 +177,8 @@ def generate(p, ctx):
                                anchor="middle", baseline="middle") if label else []
                 templates[label] = strokes, list(_hatch(radius, strokes, p.clearance_mm)) if p.colors else []
             strokes, fill = templates[label]
+            if f"{row}:{fret}" in uncolored:
+                fill = []
             # Rotate the playing surface, but keep glyphs and hatches upright.
             cx, cy = (across-y, x) if portrait else (x, y)
             for layer, paths in ((lettering, strokes), (inks[index], fill)):
