@@ -18,6 +18,8 @@ PARAMS = [
     dict(key="orientation", type="choice", label="Orientation", default="auto",
          choices=[["auto", "Auto"], ["horizontal", "Horizontal"], ["vertical", "Vertical"]],
          hint="Auto follows the region. Horizontal puts strings in rows, vertical in columns."),
+    dict(key="margin_mm", type="float", label="Margin (mm)", default=0,
+         min=0, max=50, step=.1, hint="Inset the whole board from all four edges."),
     dict(key="rows", type="int", label="Strings / rows", default=4, min=1, max=48),
     dict(key="tuning", type="string", label="Tuning · low to high", default="E A D G"),
     dict(key="first_fret", type="int", label="First fret", min=0, max=96, default=0),
@@ -125,6 +127,11 @@ def generate(p, ctx):
                 linked.add((pitches[row]+fret)%12)
     portrait = p.orientation == "vertical" or (p.orientation == "auto" and ctx.height > ctx.width)
     width, across = (ctx.height, ctx.width) if portrait else (ctx.width, ctx.height)
+    margin = p.margin_mm / 25.4
+    width -= 2*margin
+    across -= 2*margin
+    if min(width, across) <= 0:
+        raise ValueError("Reduce the margin to less than half the shorter side of the paper or region.")
     dx, dy = width/columns, across/p.rows
     # Keep the string spacing stable while sliding the fret window.
     dot = min(.95/25.4, .062*min(dx,dy))
@@ -182,7 +189,10 @@ def generate(p, ctx):
     drawing = Drawing()
     for color, lines in zip(["#000000"]+COLORS, [grid]+inks):
         if lines:
-            drawing.extend(lines)
+            if margin:
+                drawing.extend([(x+margin, y+margin) for x,y in line] for line in lines)
+            else:
+                drawing.extend(lines)
             if p.colors:
                 drawing.pen_runs.append([color, len(lines)])
     return drawing
