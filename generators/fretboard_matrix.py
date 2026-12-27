@@ -15,6 +15,9 @@ NOTES = "C Db D Eb E F Gb G Ab A Bb B".split()
 DEGREES = "1 b2 2 b3 3 4 b5 5 b6 6 b7 7".split()
 COLORS = "#FF0000 #AA7733 #EEBB00 #007744 #44CC66 #2299DD #EE7700 #0055BB #6644AA #BB77FF #AA2255 #FF66AA".split()
 PARAMS = [
+    dict(key="orientation", type="choice", label="Orientation", default="auto",
+         choices=[["auto", "Auto"], ["horizontal", "Horizontal"], ["vertical", "Vertical"]],
+         hint="Auto follows the region. Horizontal puts strings in rows, vertical in columns."),
     dict(key="rows", type="int", label="Strings / rows", default=4, min=1, max=48),
     dict(key="tuning", type="string", label="Tuning · low to high", default="E A D G"),
     dict(key="first_fret", type="int", label="First fret", min=0, max=96, default=0),
@@ -120,7 +123,7 @@ def generate(p, ctx):
             row, fret = map(int, token[1:].split(":"))
             if 0 <= row < len(pitches):
                 linked.add((pitches[row]+fret)%12)
-    portrait = ctx.height > ctx.width
+    portrait = p.orientation == "vertical" or (p.orientation == "auto" and ctx.height > ctx.width)
     width, across = (ctx.height, ctx.width) if portrait else (ctx.width, ctx.height)
     dx, dy = width/columns, across/p.rows
     # Keep the string spacing stable while sliding the fret window.
