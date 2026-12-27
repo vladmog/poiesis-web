@@ -1547,3 +1547,7 @@ dialog.matrix-editor {width:min(92vw,960px);max-height:90dvh;background:var(--bg
 .matrix-cells button[data-marker=copy] {background:var(--bg);color:var(--fg);border-style:dashed;box-shadow:none}
 .matrix-editor .matrix-summary {flex-wrap:wrap;gap:8px}
 .matrix-editor .matrix-cells {padding:5px;gap:9px}
+
+/* Corner brackets have independent dimensions. Keep the full-frame settings
+   intact when switching styles. */
+.gen-form:has(> [data-parameter-field="corner_length"]:not([hidden])) > :is([data-parameter-field="thickness"], [data-parameter-field="inset"], [data-parameter-field="repeat"]) {display:none!important}

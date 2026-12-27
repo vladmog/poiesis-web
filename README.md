@@ -70,3 +70,5 @@ preserves the original interval colors independently of pen assignments.
 ### Borders
 
 Choose **Program → Borders** on a paper or region. Pick a style and set the inset and thickness. The border grows inward, so leave room around the artwork. Try Iron scrollwork at 4 mm for an ornamental frame. Single line uses the width of your pen.
+
+For corner marks only, select **Corner Brackets**. Adjust **Arm length** and **Corner inset** in millimeters. Each corner plots as one L-shaped stroke.

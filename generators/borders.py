@@ -7,9 +7,13 @@ DESCRIPTION = "Frame a paper or region. Thickness grows inward. Single line uses
 PARAMS = [
     {"key": "style", "type": "choice", "label": "Style", "default": "double",
      "choices": [["scroll", "Iron scrollwork"], ["heart", "Heart grille"], ["vine", "Acanthus vine"],
-                 ["line", "Single line"], ["double", "Double rule"], ["solid", "Solid band"],
+                 ["line", "Single line"], ["corners", "Corner Brackets"], ["double", "Double rule"], ["solid", "Solid band"],
                  ["deco", "Art Deco"], ["film", "Film perforations"],
                  ["ribbon", "Guilloché ribbon"], ["pearls", "String of pearls"]]},
+    {"key": "corner_length", "type": "float", "label": "Arm length (mm)", "default": 2.29,
+     "min": .25, "max": 50, "step": .01, "visible_when": {"style": "corners"}},
+    {"key": "corner_inset", "type": "float", "label": "Corner inset (mm)", "default": 3.56,
+     "min": 0, "max": 25, "step": .01, "visible_when": {"style": "corners"}},
     {"key": "thickness", "type": "float", "label": "Thickness (mm)", "default": 3.5,
      "min": .4, "max": 15, "step": .1,
      "hint": "Distance from outer to inner stroke. Allow at least 3 mm for ornaments."},
@@ -75,6 +79,14 @@ def _ironwork(style):
 
 def generate(p, ctx):
     # Work in mm so that a given recipe keeps its weight on different papers.
+    if p.style == "corners":
+        inset, arm = p.corner_inset / 25.4, p.corner_length / 25.4
+        if min(ctx.width, ctx.height) <= 2*(inset+arm):
+            raise ValueError("Reduce arm length or corner inset to keep the brackets separate.")
+        # One continuous stroke per corner, always pointing into the page.
+        return [[(x+sx*arm, y), (x, y), (x, y+sy*arm)]
+                for x, sx in ((inset, 1), (ctx.width-inset, -1))
+                for y, sy in ((inset, 1), (ctx.height-inset, -1))]
     x = p.inset
     w, h = ctx.width * 25.4 - 2*x, ctx.height * 25.4 - 2*x
     t = p.thickness
