@@ -38,6 +38,13 @@ PARAMS = [
     dict(key="clearance_mm", type="float", label="Hatch clearance (mm)", default=.6,
          min=.1, max=2, step=.05, visible_when={"colors": True, "color_style": "hatch"},
          hint="Gap from the lettering and the circle to the colored strokes."),
+    dict(key="connections", type="string", label="Connections", default=""),
+    dict(key="show_connections", type="bool", label="Show connections", default=True),
+    dict(key="repeat_connections", type="bool", label="Repeat by octave", default=False),
+    dict(key="link_width", type="float", label="Connection width (mm)", default=.55,
+         min=0, max=2, step=.05, hint="Extra width in parallel pen strokes. Zero uses one stroke."),
+    dict(key="link_color", type="choice", label="Connection pen", default="#000000",
+         choices=[["#000000","Black"]]+list(map(list,zip(COLORS, "Red Amber Gold Teal Green Sky Orange Blue Purple Lavender Burgundy Pink".split())))),
     dict(key="grid", type="bool", label="Strings and frets", default=True),
     dict(key="fret_guides", type="bool", label="Position dots and nut", default=True,
          visible_when={"grid": True}),
@@ -118,6 +125,71 @@ def _inlay(x, y, radius):
             for i in range(steps+25)]
 
 
+def _links(spec, markers, repeat, outside):
+    """Match an exact string/fret displacement and both pitch classes."""
+    by_pitch = {}
+    for key, (_, _, pitch) in markers.items():
+        by_pitch.setdefault(pitch, []).append(key)
+    seen = set()
+    for token in spec.split():
+        try:
+            r, f, s, g, a, b = map(int, token.split(":"))
+        except ValueError:
+            raise ValueError("Connections need row:fret:row:fret:interval:interval.") from None
+        if not (0 <= r < 48 and 0 <= s < 48 and 0 <= f <= 96 and 0 <= g <= 96
+                and 0 <= a < 12 and 0 <= b < 12 and (r,f) != (s,g)):
+            raise ValueError("Invalid connection endpoints.")
+        # Either end may be the only one visible at a cropped fret window.
+        for row,fret,dr,df,i,j in ((r,f,s-r,g-f,a,b),(s,g,r-s,f-g,b,a)):
+            for start in by_pitch.get(i, ()) if repeat else [(row,fret)]:
+                if start not in markers or markers[start][2] != i:
+                    continue
+                end = start[0]+dr, start[1]+df
+                dest = markers.get(end) or outside(*end)
+                if not dest or dest[2] != j:
+                    continue
+                edge = tuple(sorted((start,end)))
+                if edge not in seen:
+                    seen.add(edge)
+                    yield markers[start][:2], dest[:2]
+
+
+def _connector(start, end, radius, width_mm, markers, width, height):
+    """Parallel pen strokes, clipped against marker circles along the segment."""
+    x,y = start
+    dx,dy = end[0]-x, end[1]-y
+    length = math.hypot(dx,dy)
+    ux,uy = dx/length, dy/length
+    extra = min(width_mm/25.4, radius*1.25)
+    count = 1 + math.ceil(extra*25.4/.22)
+    nearby = []
+    for cx,cy,_ in markers.values():
+        along = (cx-x)*ux+(cy-y)*uy
+        across = (cy-y)*ux-(cx-x)*uy
+        if -radius <= along <= length+radius and abs(across) <= radius+extra/2:
+            nearby.append((along,across))
+    nearby.sort()
+    for i in range(count):
+        offset = extra*(i/(count-1)-.5) if count>1 else 0
+        def point(t):
+            return x+t*ux-offset*uy, y+t*uy+offset*ux
+        left = 0
+        stop = length
+        for pos, velocity, bound in zip(point(0), (ux,uy), (width,height)):
+            if velocity:
+                stop = min(stop, ((bound if velocity>0 else 0)-pos)/velocity)
+        for along,across in nearby:
+            if abs(across-offset) >= radius:
+                continue
+            half = math.sqrt(max(0,radius**2-(across-offset)**2))
+            right = min(stop,along-half)
+            if right-left > .001:
+                yield [point(left), point(right)]
+            left = max(left,along+half)
+        if stop-left > .001:
+            yield [point(left),point(stop)]
+
+
 def generate(p, ctx):
     columns = p.last_fret - p.first_fret + 1
     if columns < 1:
@@ -133,6 +205,7 @@ def generate(p, ctx):
                 break
         else:
             raise ValueError(f"Unknown interval spelling: {token}")
+    markers = {}
     linked = set()
     for token in selected:
         if token.startswith("+"):
@@ -187,6 +260,8 @@ def generate(p, ctx):
             index = (note-NOTES.index(p.root))%12
             grid.append([(x+u,y+v) for u,v in rim])
             label = "" if p.labels == "blank" else (NOTES[note] if p.labels == "notes" else degrees[index])
+            if p.connections and p.show_connections:
+                markers[row,fret] = (x,y,index)
             if label not in templates:
                 strokes = text(label, 0, 0, radius*(.94 if len(label)==1 else .69 if len(label)==2 else .48),
                                anchor="middle", baseline="middle") if label else []
@@ -209,6 +284,22 @@ def generate(p, ctx):
                 layer.extend([[(cx+u,cy+v) for u,v in line] for line in paths])
         if p.grid:
             grid.append([(start,y),(width,y)])
+    if markers:
+        target = grid if p.link_color == "#000000" else inks[COLORS.index(p.link_color)]
+        def outside(row, fret):
+            # Never join a deliberately hidden position inside the board.
+            if 0 <= row < p.rows and p.first_fret <= fret <= p.last_fret:
+                return None
+            nearest = min(p.rows-1, max(0, row))
+            pitch = pitches[nearest] + 5*(row-nearest)
+            return ((fret-p.first_fret+.5)*dx, (p.rows-row-.5)*dy,
+                    (pitch+fret-NOTES.index(p.root))%12)
+
+        for start, end in _links(p.connections, markers, p.repeat_connections, outside):
+            for line in _connector(start, end, radius, p.link_width, markers, width, height):
+                if portrait and target is not grid:
+                    line = [(across-y,x) for x,y in line]
+                target.append(line)
     if portrait:
         grid = [[(across-y,x) for x,y in line] for line in grid]
     grid.extend(lettering)
@@ -221,6 +312,6 @@ def generate(p, ctx):
                 drawing.extend([(x+margin, y+margin) for x,y in line] for line in lines)
             else:
                 drawing.extend(lines)
-            if p.colors:
+            if p.colors or any(inks):
                 drawing.pen_runs.append([color, len(lines)])
     return drawing

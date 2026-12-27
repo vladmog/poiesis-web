@@ -36,6 +36,8 @@ export function matrixForm(form,preview,commit){
   const field=k=>form.querySelector('[data-parameter-field="'+k+'"]');
   const first=input('first_fret'),last=input('last_fret');
   for(const key of ['first_fret','last_fret','positions','tuning'])field(key).style.display='none';
+  const connections=input('connections');
+  if(connections)field('connections').style.display='none';
   const spelling=input('spellings');
   if(spelling)field('spellings').style.display='none';
   const uncolored=input('uncolored');
@@ -195,7 +197,56 @@ export function matrixForm(form,preview,commit){
       const [row,fret]=key.split(':').map(Number);
       return (rows[row]+fret)%12;
     }
+    let linking=false, start=null;
+    const links=(connections?.value.trim()||'').split(/\s+/).filter(Boolean).map(v=>v.split(':').map(Number));
+    const repeats=document.createElement('input');
+    repeats.type='checkbox';repeats.checked=!!input('repeat_connections')?.checked;
+    const repeatLabel=document.createElement('label');
+    repeatLabel.append(repeats,' Repeat by octave');
+    const overlay=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    overlay.classList.add('matrix-links');
+    overlay.setAttribute('aria-hidden','true');
+    grid.append(overlay);
+    const degree=k=>(pitch(k)-root+12)%12;
+    function connect(k){
+      if(!start){start=k;show();return}
+      if(start!==k){
+        const [r,f]=start.split(':').map(Number),[s,g]=k.split(':').map(Number);
+        const a=degree(start),b=degree(k);
+        const index=links.findIndex(([u,v,x,y,i,j])=>
+          (i===a&&j===b&&x-u===s-r&&y-v===g-f&&(repeats.checked||u===r&&v===f))||
+          (i===b&&j===a&&u-x===s-r&&v-y===g-f&&(repeats.checked||x===r&&y===f)));
+        if(index<0)links.push([r,f,s,g,a,b]);
+        else links.splice(index,1);
+      }
+      start=null;show();
+    }
+    function drawLinks(){
+      overlay.replaceChildren();
+      if(!linking||!dialog.open)return;
+      overlay.setAttribute('width',grid.scrollWidth);
+      overlay.setAttribute('height',grid.scrollHeight);
+      const visible=[...cells].filter(([,b])=>!b.disabled);
+      for(const [r,f,s,g,a,b] of links){
+        for(const [k,from] of visible){
+          if(degree(k)!==a||(!repeats.checked&&k!==r+':'+f))continue;
+          const [u,v]=k.split(':').map(Number);
+          const key=(u+s-r)+':'+(v+g-f),to=cells.get(key);
+          if(!to||to.disabled||degree(key)!==b)continue;
+          const line=document.createElementNS(overlay.namespaceURI,'line');
+          for(const [i,node] of [from,to].entries()){
+            line.setAttribute('x'+(i+1),node.offsetLeft+node.offsetWidth/2);
+            line.setAttribute('y'+(i+1),node.offsetTop+node.offsetHeight/2);
+          }
+          overlay.append(line);
+        }
+      }
+    }
+    repeats.onchange=drawLinks;
+    const resize=new ResizeObserver(drawLinks);
+    resize.observe(grid);
     function toggleMatches(key){
+      if(linking)return;
       if(coloring)return editColor(key,true);
       markerEdits=true;
       saved.add(key);
@@ -214,6 +265,7 @@ export function matrixForm(form,preview,commit){
       cell.oncontextmenu=e=>e.preventDefault();
       cell.onpointerdown=e=>{
         cancelPress();
+        if(linking){cell.skipTap=false;return}
         if(!e.isPrimary || e.button!==0)return;
         cell.skipTap=true;
         cell.setPointerCapture(e.pointerId);
@@ -241,6 +293,7 @@ export function matrixForm(form,preview,commit){
         const key=row+':'+fret,n=(rows[row]+fret)%12,i=(n-root+12)%12;
         const cell=button(input('labels').value==='notes'?notes[n]:intervals[i],e=>{
           if(e.detail && cell.skipTap)return;
+          if(linking)return connect(key);
           if(coloring)return editColor(key,false);
           markerEdits=true;
           sources.delete(key);
@@ -258,17 +311,23 @@ export function matrixForm(form,preview,commit){
         input('positions').value=[...saved].map(k=>sources.has(k)?'+'+k:k).join(' ');
         input('markers').value=saved.size?'selected':'none';
       }
+      if(connections){
+        connections.value=links.map(edge=>edge.join(':')).join(' ');
+        input('repeat_connections').checked=repeats.checked;
+      }
       if(spelling)spelling.value=intervals.filter((name,i)=>name!==spellings[i][0]).join(' ');
       if(uncolored)uncolored.value=[...muted].join(' ');
       dialog.close();refresh();commit();
     });
     const modes=document.createElement('div');
     modes.className='matrix-modes';
-    const markers=button('Markers',()=>{spellingMode=false;coloring=false;show()});
-    const color=button('Color',()=>{spellingMode=false;coloring=true;show()});
+    const markers=button('Markers',()=>{linking=false;start=null;spellingMode=false;coloring=false;show()});
+    const color=button('Color',()=>{linking=false;start=null;spellingMode=false;coloring=true;show()});
     if(uncolored)modes.append(markers,color);
-    const spell=button('Spelling',()=>{spellingMode=true;coloring=false;show()});
+    const spell=button('Spelling',()=>{linking=false;start=null;spellingMode=true;coloring=false;show()});
     if(spelling)modes.append(spell);
+    const linkMode=button('Connections',()=>{spellingMode=coloring=false;linking=true;show()});
+    if(connections)modes.append(linkMode);
     const help=document.createElement('p');
     const unlink=button('Hide copies',()=>{markerEdits=true;sources.clear();show()});
     function setAll(on){
@@ -286,25 +345,29 @@ export function matrixForm(form,preview,commit){
       const linked=new Set([...sources].map(pitch));
       let count=0;
       grid.classList.toggle('editing-color',coloring);
+      linkMode.setAttribute('aria-pressed',String(linking));
+      repeatLabel.hidden=!linking;
+      grid.classList.toggle('linking',linking);
       options.hidden=!spellingMode;
-      all.hidden=clear.hidden=spellingMode;
+      all.hidden=clear.hidden=spellingMode||linking;
       spell.setAttribute('aria-pressed',String(spellingMode));
-      markers.setAttribute('aria-pressed',String(!coloring&&!spellingMode));
+      markers.setAttribute('aria-pressed',String(!linking&&!coloring&&!spellingMode));
       color.setAttribute('aria-pressed',String(coloring));
       cells.forEach((b,key)=>{
         const state=sources.has(key)?'source':saved.has(key)?'kept':linked.has(pitch(key))?'copy':'hidden';
         const visible=markerEdits||originalMode==='selected'?state!=='hidden':originalMode==='all';
         const filled=visible&&!muted.has(key);
         b.dataset.marker=coloring?(visible?'kept':'hidden'):state;
-        b.disabled=spellingMode||coloring&&!visible;
+        b.disabled=spellingMode||(coloring||linking)&&!visible;
+        b.classList.toggle('link-start',linking&&key===start);
         if(input('labels').value!=='notes')b.textContent=intervals[(pitch(key)-root+12)%12];
-        if(spellingMode)b.dataset.marker=visible?'kept':'hidden';
+        if(spellingMode||linking)b.dataset.marker=visible?'kept':'hidden';
         b.style.setProperty('--marker',input('colors').checked&&!muted.has(key)?'var(--interval)':'var(--fg)');
-        b.setAttribute('aria-pressed',String(spellingMode?visible:coloring?filled:state!=='hidden'));
+        b.setAttribute('aria-pressed',String(spellingMode||linking?visible:coloring?filled:state!=='hidden'));
         b.setAttribute('aria-description',coloring?(visible?(filled?'Colored':'Outline only'):'Hidden'):state);
         if(visible)count++;
       });
-      unlink.hidden=spellingMode||coloring||!sources.size;
+      unlink.hidden=linking||spellingMode||coloring||!sources.size;
       all.textContent=coloring?'Color all':'Select all shown';
       clear.textContent=coloring?'Clear colors':'Clear all';
       help.textContent=spellingMode?'Interval spelling applies to every matching position on this board. Note names stay the same.':coloring?
@@ -312,12 +375,18 @@ export function matrixForm(form,preview,commit){
         (input('colors').checked?'':' Interval colors is off. Your choices will show when you turn it on.'):
         'Tap to keep a marker. Hold to show matching notes. Hold the double ring again to hide its dashed copies. Tap a copy to keep it.';
       done.textContent=spellingMode||coloring?'Done':markerEdits||originalMode==='selected'?'Keep '+count:'Done';
+      if(linking){
+        help.textContent=start?'Tap the other marker, or tap the first again to cancel.':
+          'Tap two markers to connect them. Tap the same pair again to remove the link.';
+        done.textContent='Done';
+      }
+      drawLinks();
       done.disabled=!input('grid').checked && !count;
     }
     dialog.innerHTML='<h3>Edit markers</h3>';
     const bar=document.createElement('div');bar.className='matrix-summary';
     bar.append(all,clear,unlink,button('Cancel',()=>dialog.close()),done);
-    dialog.append(modes,help,options,grid,bar);document.body.append(dialog);
-    dialog.onclose=()=>{cancelPress();dialog.remove()};show();dialog.showModal();
+    dialog.append(modes,help,options,repeatLabel,grid,bar);document.body.append(dialog);
+    dialog.onclose=()=>{resize.disconnect();cancelPress();dialog.remove()};show();dialog.showModal();
   }
 }

@@ -1561,3 +1561,11 @@ dialog.matrix-editor {width:min(92vw,960px);max-height:90dvh;background:var(--bg
 .matrix-cells.editing-color button:disabled {opacity:.16;border-color:var(--fg)}
 .matrix-cells.editing-color button:enabled {opacity:1;background:var(--bg);border-color:var(--fg);color:var(--fg);box-shadow:none}
 .matrix-cells.editing-color button[aria-pressed=true] {background:var(--interval);color:#fff;border-color:var(--interval);text-shadow:0 0 3px #000,0 0 2px #000}
+
+.matrix-editor .matrix-modes {flex-wrap:wrap}
+.matrix-cells.linking {position:relative;isolation:isolate}
+.matrix-links {display:none;position:absolute;inset:0;pointer-events:none;stroke:var(--fg);stroke-width:3}
+.linking .matrix-links {display:block}
+.matrix-cells.linking button {position:relative;z-index:1}
+.matrix-cells.linking button:disabled {opacity:.12}
+.matrix-cells.linking button.link-start {outline:2px dashed var(--fg);outline-offset:4px}
