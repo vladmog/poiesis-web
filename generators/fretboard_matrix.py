@@ -48,6 +48,51 @@ def tuning(value, rows):
     return result
 
 
+def _shadow(a, b, y, gap):
+    """Intersect one hatch with a round-ended clearance zone along a glyph stroke."""
+    (x0, y0), (x1, y1) = a, b
+    if y < min(y0, y1)-gap or y > max(y0, y1)+gap:
+        return None
+    hits = []
+    for u, v in (a, b):
+        if abs(y-v) <= gap:
+            half = math.sqrt(max(0, gap**2-(y-v)**2))
+            hits.extend((u-half, u+half))
+    dx, dy = x1-x0, y1-y0
+    if dy:
+        scale = gap/math.hypot(dx, dy)
+        for offset in (-scale, scale):
+            t = (y-y0-offset*dx)/dy
+            if 0 <= t <= 1:
+                hits.append(x0+t*dx-offset*dy)
+    return (min(hits), max(hits)) if hits else None
+
+
+def _hatch(radius, strokes):
+    # Use a 45 degree frame. All distances are in inches.
+    k = math.sqrt(.5)
+    edges = []
+    for line in strokes:
+        rotated = [((x-y)*k, (x+y)*k) for x, y in line]
+        edges.extend(zip(rotated, rotated[1:]))
+    gap = min(.82/25.4, .105*radius)
+    inner = radius - min(.43/25.4, .08*radius)
+    pitch = max(.43/25.4, inner/64)
+    count = int(inner/pitch)
+    for i in range(-count, count+1):
+        y = i*pitch
+        half = math.sqrt(max(0, inner**2-y**2))
+        cuts = sorted(span for a,b in edges if (span := _shadow(a,b,y,gap)))
+        left = -half
+        for start, end in cuts + [(half, half)]:
+            right = min(half, start)
+            if right-left > .12/25.4:
+                yield [((u+y)*k, (y-u)*k) for u in (left, right)]
+            left = max(left, end)
+            if left >= half:
+                break
+
+
 def generate(p, ctx):
     columns = p.last_fret - p.first_fret + 1
     if columns < 1:
@@ -57,6 +102,7 @@ def generate(p, ctx):
     dx, dy = ctx.width/columns, ctx.height/p.rows
     radius = .37*min(dx, dy)
     grid = []
+    templates = {}
     inks = [[] for _ in NOTES]
     if p.grid:
         grid.extend([[(i*dx, 0), (i*dx, ctx.height)] for i in range(columns+1)])
@@ -73,13 +119,16 @@ def generate(p, ctx):
                 start = x+radius
             note = (pitch+fret)%12
             index = (note-NOTES.index(p.root))%12
-            ink = inks[index]
             circle = [(x+radius*math.cos(i*math.tau/40), y+radius*math.sin(i*math.tau/40)) for i in range(40)]
-            ink.append(circle + circle[:1])
-            if p.labels != "blank":
-                label = NOTES[note] if p.labels == "notes" else DEGREES[index]
-                ink.extend(text(label, x, y, radius*(.94 if len(label)==1 else .69),
-                                anchor="middle", baseline="middle"))
+            grid.append(circle + circle[:1])
+            label = "" if p.labels == "blank" else (NOTES[note] if p.labels == "notes" else DEGREES[index])
+            if label not in templates:
+                strokes = text(label, 0, 0, radius*(.94 if len(label)==1 else .69),
+                               anchor="middle", baseline="middle") if label else []
+                templates[label] = strokes, list(_hatch(radius, strokes)) if p.colors else []
+            strokes, fill = templates[label]
+            for layer, paths in ((grid, strokes), (inks[index], fill)):
+                layer.extend([[(x+u,y+v) for u,v in line] for line in paths])
         if p.grid:
             grid.append([(start,y),(ctx.width,y)])
     if not grid and not any(inks):
