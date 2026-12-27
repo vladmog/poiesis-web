@@ -33,8 +33,11 @@ PARAMS = [
     dict(key="labels", type="choice", label="Labels", default="intervals",
          choices=[["intervals","Intervals"],["notes","Notes"],["blank","Blank"]]),
     dict(key="colors", type="bool", label="Interval colors", default=True),
+    dict(key="color_style", type="choice", label="Marker color style", default="hatch",
+         choices=[["hatch","Hatch"],["ring","Inset ring"]], visible_when={"colors": True}),
     dict(key="clearance_mm", type="float", label="Hatch clearance (mm)", default=.6,
-         min=.1, max=2, step=.05, hint="Gap from the lettering and the circle to the colored strokes."),
+         min=.1, max=2, step=.05, visible_when={"colors": True, "color_style": "hatch"},
+         hint="Gap from the lettering and the circle to the colored strokes."),
     dict(key="grid", type="bool", label="Strings and frets", default=True),
     dict(key="fret_guides", type="bool", label="Position dots and nut", default=True,
          visible_when={"grid": True}),
@@ -149,6 +152,10 @@ def generate(p, ctx):
     height = across - 4*dot
     dy = height/p.rows
     radius = .37*min(dx, dy)
+    # Use identical vertices for both circles so the inset stays uniform.
+    rim = [(radius*math.cos(i*math.tau/40), radius*math.sin(i*math.tau/40)) for i in range(40)]
+    rim.append(rim[0])
+    ring = [[(.82*u, .82*v) for u,v in rim]]
     grid = []
     lettering = []
     templates = {}
@@ -178,13 +185,21 @@ def generate(p, ctx):
                 grid.append([(start,y),(x-radius,y)])
                 start = x+radius
             index = (note-NOTES.index(p.root))%12
-            circle = [(x+radius*math.cos(i*math.tau/40), y+radius*math.sin(i*math.tau/40)) for i in range(40)]
-            grid.append(circle + circle[:1])
+            grid.append([(x+u,y+v) for u,v in rim])
             label = "" if p.labels == "blank" else (NOTES[note] if p.labels == "notes" else degrees[index])
             if label not in templates:
                 strokes = text(label, 0, 0, radius*(.94 if len(label)==1 else .69 if len(label)==2 else .48),
                                anchor="middle", baseline="middle") if label else []
-                templates[label] = strokes, list(_hatch(radius, strokes, p.clearance_mm)) if p.colors else []
+                if p.color_style == "ring":
+                    # Wide accidentals need room inside the unbroken color stroke.
+                    extent = max((math.hypot(u,v) for path in strokes for u,v in path), default=0)
+                    if extent > .65*radius:
+                        scale = .65*radius/extent
+                        strokes = [[(scale*u, scale*v) for u,v in path] for path in strokes]
+                    fill = ring if p.colors else []
+                else:
+                    fill = list(_hatch(radius, strokes, p.clearance_mm)) if p.colors else []
+                templates[label] = strokes, fill
             strokes, fill = templates[label]
             if f"{row}:{fret}" in uncolored:
                 fill = []
