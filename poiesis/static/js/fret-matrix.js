@@ -2,6 +2,21 @@
 const notes='C Db D Eb E F Gb G Ab A Bb B'.split(' ');
 const spellings='1/#7 b2/#1 2/bb3 b3/#2 3/b4 4/#3 b5/#4 5/bb6 b6/#5 6/bb7 b7/#6 7/b1'.split(' ').map(s=>s.split('/'));
 const colors='#FF0000 #AA7733 #EEBB00 #007744 #44CC66 #2299DD #EE7700 #0055BB #6644AA #BB77FF #AA2255 #FF66AA'.split(' ');
+function intervalNames(value){
+  const intervals=spellings.map(([base])=>base);
+  for(const token of value?.split(/\s+/)||[]){
+    const i=spellings.findIndex(pair=>pair.includes(token));
+    if(i>=0)intervals[i]=token;
+  }
+  return intervals;
+}
+
+export function matrixInkHint(art,color){
+  if(art?.generator!=='fretboard_matrix'||art.members?.length!==1)return '';
+  const i=colors.indexOf(color.toUpperCase());
+  return i<0?'':intervalNames(art.members[0].gen_params?.spellings)[i];
+}
+
 function button(title, action){
   const b=document.createElement('button');
   b.type='button'; b.textContent=title; b.onclick=action;
@@ -139,11 +154,7 @@ export function matrixForm(form,preview,commit){
     let coloring=false, markerEdits=false, spellingMode=false;
     const options=document.createElement('div');
     options.className='matrix-spellings';
-    const intervals=spellings.map(([base])=>base);
-    for(const token of spelling?.value.split(/\s+/)||[]){
-      const i=spellings.findIndex(pair=>pair.includes(token));
-      if(i>=0)intervals[i]=token;
-    }
+    const intervals=intervalNames(spelling?.value);
     spellings.forEach((pair,i)=>{
       const label=document.createElement('label');
       label.textContent=pair[0];

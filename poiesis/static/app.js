@@ -451,7 +451,7 @@ async function doPlot(scope,continuation=null) {
     if(continuation && (version!==continuation.version || selected!==continuation.selected || target!==continuation.target)){
       toast('Plot settings changed. Start a new set of pen passes.',true);return;
     }
-    const pass=await choosePens(built,continuation?.next);
+    const pass=await choosePens(built,continuation?.next,state.artworks);
     if(!pass)return;
     if(version!==routeContext() || selected!==JSON.stringify(scopeBody(scope)) || target!==state.status?.target){
       toast('Drawing or destination changed. Choose pens again.',true);return;
