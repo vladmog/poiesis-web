@@ -29,6 +29,8 @@ PARAMS = [
     dict(key="clearance_mm", type="float", label="Hatch clearance (mm)", default=.6,
          min=.1, max=2, step=.05, hint="Gap from the lettering and the circle to the colored strokes."),
     dict(key="grid", type="bool", label="Strings and frets", default=True),
+    dict(key="fret_guides", type="bool", label="Position dots and nut", default=True,
+         visible_when={"grid": True}),
 ]
 
 
@@ -132,6 +134,7 @@ def generate(p, ctx):
     inks = [[] for _ in NOTES]
     if p.grid:
         grid.extend([[(i*dx, 0), (i*dx, height)] for i in range(columns+1)])
+    if p.grid and p.fret_guides:
         if p.first_fret == 0:
             nut = dx - min(dx*.065, .75/25.4)
             grid.append([(nut, 0), (nut, height)])
