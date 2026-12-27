@@ -205,6 +205,7 @@ function pathData(lines) {
   return path;
 }
 
+import {layers} from './pen-passes.js';
 function canvasPieces(plan,jobView,reviewing,includeSketches=false) {
   let pieces = jobView ? [] : plan?.pieces || [];
   if (!jobView && !reviewing && !plan && state.pendingCanvasPieces) {
@@ -253,12 +254,14 @@ export function exportDrawings(ids) {
         bottom=Math.max(bottom,y+dy);
       }
     }
-    const path=el('path',{d:pathData(piece.polylines)});
-    if(dx || dy)path.setAttribute('transform','translate('+dx+' '+dy+')');
-    const title=el('title',{});
-    title.textContent=art.name;
-    path.append(title);
-    svg.append(path);
+    for(const [color,lines] of layers(piece.polylines,piece.pen_runs)){
+      const path=el('path',{d:pathData(lines),stroke:color});
+      if(dx || dy)path.setAttribute('transform','translate('+dx+' '+dy+')');
+      const title=el('title',{});
+      title.textContent=art.name;
+      path.append(title);
+      svg.append(path);
+    }
   }
   if(!Number.isFinite(left))throw Error('Select a drawing with pen paths to export.');
   // The viewBox uses canvas inches. Include half a stroke on each side for round caps.
@@ -398,6 +401,7 @@ export function draw() {
   }
   if (lines.length && state.view.travel && !draft) {travelMoves(svg, lines);svg.lastChild.setAttribute('transform',transform);}
   if (!pieces.length && lines.length && (reviewing || !state.graphPreviewPieces)) pieces = [{ polylines: lines }];
+  const penLayer=el('g',{'pointer-events':'none',fill:'none','stroke-width':'var(--ink-width, 0.012)','stroke-linecap':'round','stroke-linejoin':'round'});
   const drawingLayer = el('g', { class: 'drawing-layer', 'data-project':state.project?.slug || '' });
   if(state.view.areas && !jobView && !reviewing){
     const byId=new Map(pieces.map(piece=>[piece.artwork,piece]));
@@ -458,7 +462,21 @@ export function draw() {
         ? drawing.canvas_frame.map(([u,v])=>canvasTools.map(quad,u,v)) : quad));
       if(frame)g.appendChild(frameBorder(frame));
     }
-    if (valid.length > 300 || valid.some(line=>line.length>500)) {
+    const runs=reviewing && !excluded ? piece.plot_runs : piece.pen_runs;
+    if(runs?.length){
+      for(const [color,lines] of layers(valid,runs)){
+        const path=el('path',{class:'art-stroke',d:pathData(lines)});
+        // Dark themes subtract monochrome ink from paper. Keep physical
+        // pen colors outside that blend so red never turns cyan.
+        if(color==='#000000')g.append(path);
+        else {
+          path.setAttribute('stroke',color);
+          if(offset)path.setAttribute('transform',g.getAttribute('transform'));
+          if(excluded)path.setAttribute('opacity','.38');
+          penLayer.append(path);
+        }
+      }
+    } else if (valid.length > 300 || valid.some(line=>line.length>500)) {
       g.appendChild(el('path', {class:'art-stroke', d:pathData(valid)}));
     } else for (const pl of valid) {
       g.appendChild(el('polyline', { class: 'art-stroke', points: pl.map(p => p.join(',')).join(' ') }));
@@ -492,6 +510,7 @@ export function draw() {
     }else if(!reviewing)appendSubmittedInk(drawingLayer,entry);
   }
   svg.appendChild(drawingLayer);
+  if(penLayer.childElementCount)svg.appendChild(penLayer);
 
   if (capture) {
     const guide = el('g', {class:'pen-capture-guide','pointer-events':'none'});

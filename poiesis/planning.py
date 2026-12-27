@@ -368,10 +368,33 @@ def _placement_key(art, quad, areas):
                        art.crop.to_dict() if art.crop else None, art.effects, owners], sort_keys=True)
 
 
+def pen_layers(art, result, paths, quad, areas):
+    """Count each pen's output after effects and polygon clipping."""
+    if art.merged or not art.members:
+        return {}
+    runs = art.members[0].detail.get("pen_runs")
+    if not runs:
+        return {}
+    if sum(n for _, n in runs) != len(result.polylines):
+        raise ValueError("Cannot identify pens after cropping. Disable interval colors first.")
+    i = 0
+    layers = []
+    for color, n in runs:
+        part = replace(result, polylines=result.polylines[i:i+n])
+        lines = effect_paths(art, part, quad, areas)
+        i += n
+        if lines:
+            layers.append([color, len(lines)])
+    if sum(n for _, n in layers) != len(paths):
+        raise ValueError("This effect changes pen grouping. Disable interval colors first.")
+    return {"pen_runs": layers}
+
+
 def canvas_piece(art, quad, project_path, areas, travel):
     """Editing ink and handle geometry, independent of machine travel and timing."""
     result, paths = placed_paths(art, quad, project_path, areas)
     return {
+        **pen_layers(art, result, paths, quad, areas),
         "artwork": art.id, "area": art.area, "quad": quad,
         "polylines": round_polylines(paths, travel=travel),
         "placement_bounds": bbox(result.polylines),
@@ -430,6 +453,7 @@ def build_job(
     scope_area=None,
     optimize=False,
     canvas_preview=False,
+    pen_colors=None,
 ) -> Tuple[Dict, str]:
     """Plan every artwork in `items` as one job.
 
@@ -462,8 +486,30 @@ def build_job(
         if paths is None:
             continue
         excluded = not art.enabled or (areas is not None and areas.area_excluded(art.area))
+        metadata = pen_layers(art, result, paths, quad, areas)
+        if pen_colors is not None:
+            offset = 0
+            selected = []
+            for color, count in metadata.get("pen_runs", [("#000000", len(paths))]):
+                if color in pen_colors:
+                    selected.extend(paths[offset:offset+count])
+                offset += count
+            paths = selected
+            metadata = {}
         machine_paths = [] if excluded else (pose.machine_paths(paths) if pose else paths)
         plot_paths, piece_reentries, over = _travel_paths(machine_paths, travel)
+        if metadata.get("pen_runs") and plot_paths:
+            if over["ok"] and len(plot_paths) == len(paths):
+                metadata["plot_runs"] = metadata["pen_runs"]
+            else:
+                start = 0
+                plot_runs = []
+                for color, count in metadata["pen_runs"]:
+                    clipped, _, _ = _travel_paths(machine_paths[start:start+count], travel)
+                    if clipped:
+                        plot_runs.append([color, len(clipped)])
+                    start += count
+                metadata["plot_runs"] = plot_runs
         if not over["ok"] and area_name not in offenders:
             offenders.append(area_name)
         spiral = (
@@ -476,6 +522,7 @@ def build_job(
         if optimize and len(plot_paths)>1 and not (spiral or piece_reentries):
             reorderable.append((len(reachable),len(reachable)+len(plot_paths)))
         pieces.append({
+            **metadata,
             "artwork": art.id,
             "name": art.name,
             "area": art.area,

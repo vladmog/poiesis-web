@@ -459,6 +459,7 @@ def register(app: FastAPI) -> None:
         return {
             "ok": True,
             "error": None,
+            **({"pen_runs":res.detail["pen_runs"]} if res.detail.get("pen_runs") and len(res.polylines)==len(polylines) else {}),
             "space": res.detail["space"],
             "path_count": len(polylines),
             "polylines": round_polylines(polylines),

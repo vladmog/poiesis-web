@@ -1,0 +1,70 @@
+// Use only a disposable local simulator or local static build.
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const {chromium,webkit}=require(process.env.POIESIS_PLAYWRIGHT || 'playwright');
+const port=Number(process.env.POIESIS_TEST_PORT||18990);
+assert(port>18000);
+const engine=process.env.WEBKIT?webkit:chromium;
+(async()=>{
+ const browser=await engine.launch(engine===chromium?{channel:'chrome'}:{});
+ const page=await browser.newPage({viewport:{width:1240,height:840}});
+ try{
+  page.setDefaultTimeout(9000);
+  const errors=[];
+  page.on('pageerror',e=>{errors.push(e.message);console.log(e.message)});
+  const ready=()=>page.waitForSelector('body[data-ready=true]',{timeout:70000});
+  await page.goto('http://127.0.0.1:'+port);
+  await ready();
+  await page.evaluate(async()=>{
+    async function post(path,body){
+      const r=await fetch('/api/'+path,{method:'POST',body:JSON.stringify(body),headers:{'Content-Type':'application/json'}});
+      if(!r.ok)throw Error(await r.text());
+      return r.json();
+    }
+    const d=await post('projects/new',{name:'Matrix '+Date.now()});
+    const url='projects/'+d.project.slug+'/composition';
+    const {revision}=await (await fetch('/api/'+url)).json();
+    await post(url+'/apply',{base_revision:revision,areas:[{key:'frame',rect:{x:1,y:1,width:7,height:3,unit:'in'}}],
+      elements:[{key:'matrix',name:'Matrix',parent:'frame',source:{type:'program',generator:'fretboard_matrix'}}]});
+    if(!(await (await fetch('/api/status')).json()).connected)await post('connect',{target:'simulator'});
+  });
+  await page.reload();await ready();
+  const open=()=>page.locator('#canvas-names [data-key^="art:"]').first().click();
+  await open();
+  const track=page.locator('.matrix-track');await track.waitFor();
+  const field=k=>page.locator('#gen-fields [data-role=value][data-key="'+k+'"]');
+  const saved=async (key,value)=>page.waitForFunction(async ([k,v])=>(await (await fetch('/api/project')).json()).artworks[0].members[0].gen_params[k]===v,[key,value]);
+  await page.waitForTimeout(350);
+  await page.screenshot({path:'/tmp/board-'+port+'.png'});const box=await track.boundingBox();
+  async function drag(sel,step){
+    const q=await page.locator(sel).boundingBox(),x=q.x+q.width/2,y=q.y+q.height/2;
+    await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+step*box.width/25,y,{steps:6});await page.mouse.up();
+  }
+  await drag('.matrix-band',3);await saved('last_fret',12);assert.equal(await field('first_fret').inputValue(),'3');
+  await drag('.matrix-end:last-child',2);await saved('last_fret',14);
+  await drag('.matrix-end:nth-child(2)',1);await saved('first_fret',4);
+  const edit=()=>page.getByRole('button',{name:/Edit markers/}).click();
+  await edit();
+  const cell=page.locator('.matrix-cells button');
+  await page.screenshot({path:'/tmp/editor-'+port+'.png'});await cell.first().click();await cell.nth(2).click();
+  await page.getByText('Keep 2',{exact:true}).click();await saved('markers','selected');
+  await field('labels').selectOption('blank');await saved('labels','blank');
+  await page.reload();await ready();await open();await edit();
+  assert.equal(await page.locator('.matrix-cells [aria-pressed=true]').count(),2);
+  await page.locator('.matrix-editor').getByText('Cancel').click();
+  await field('labels').selectOption('notes');await saved('labels','notes');
+  await page.waitForTimeout(500);
+  const [download]=await Promise.all([page.waitForEvent('download'),page.click('#btn-canvas-export')]);
+  assert.equal((fs.readFileSync(await download.path(),'utf8').match(/<path /g)||[]).length,3);
+  await page.click('#btn-review-plot');if(await page.locator('#usb-simulator').isVisible())await page.click('#usb-simulator');await page.click('#btn-plot');
+  await page.waitForSelector('.pen-passes');
+  const select=page.locator('.pen-map select');assert.equal(await select.count(),3);
+  await select.nth(2).selectOption(await select.nth(1).inputValue());
+  assert.equal(await page.locator('[aria-label="Load pen"] option').count(),2);
+  await page.click('.pen-passes button:last-child');
+  await page.waitForSelector('.pen-passes .pen-map select:disabled',{timeout:45000});
+  await page.locator('.pen-passes').getByText('Cancel').click();
+  assert.deepEqual(errors,[]);
+  console.log('Passed fret window, retained positions, SVG and simulator pen swap',port);
+ }catch(e){await page.screenshot({path:'/tmp/matrix-'+port+'.png'});throw e}
+ finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

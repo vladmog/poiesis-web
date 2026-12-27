@@ -433,7 +433,9 @@ async function doPlan(scope = 'all', quiet = false, restored=null) {
   return plan;
 }
 
-async function doPlot(scope) {
+import {choosePens} from './js/pen-passes.js';
+let nextPen=null;
+async function doPlot(scope,continuation=null) {
   if (plotStarting || optimizing || state.status?.busy) return;
   const target=state.status?.target;
   plotStarting = true;
@@ -444,9 +446,19 @@ async function doPlot(scope) {
     const route=scope==='chosen'?currentRoute():null;
     const built=route?null:await doPlan(scope);
     if (!route && !built?.polylines.length) return;
+    const version=routeContext();
+    const selected=JSON.stringify(scopeBody(scope));
+    if(continuation && (version!==continuation.version || selected!==continuation.selected || target!==continuation.target)){
+      toast('Plot settings changed. Start a new set of pen passes.',true);return;
+    }
+    const pass=await choosePens(built,continuation?.next);
+    if(!pass)return;
+    if(version!==routeContext() || selected!==JSON.stringify(scopeBody(scope)) || target!==state.status?.target){
+      toast('Drawing or destination changed. Choose pens again.',true);return;
+    }
     simulation.begin(state.status);
     stage.render();
-    const st = await guard(() => api('/api/plot', 'POST', {...(built?.scope ?? scopeBody(scope)),prepared_route:route?.prepared_route,estimate:!document.body.dataset.browserStudio,target,wait_for_view:!!state.status?.mock}));
+    const st = await guard(() => api('/api/plot', 'POST', {...(built?.scope ?? scopeBody(scope)),pen_colors:pass.colors,prepared_route:route?.prepared_route,estimate:!document.body.dataset.browserStudio,target,wait_for_view:!!state.status?.mock}));
     if (!st || st.skipped) {
       if(route && !st)preparedRoute=null;
       simulation.dismiss();
@@ -455,6 +467,7 @@ async function doPlot(scope) {
       } else stage.render();
       return;
     }
+    nextPen=pass.next?{scope,next:pass.next,version,selected,target}:null;
     setState({ status: st });
     machine.startPolling(true);
   } finally {
@@ -888,6 +901,10 @@ async function boot() {
   setState({focus:null});
   await machine.refresh();
   machine.onPlotFinished((st) => {
+    const pending=nextPen;nextPen=null;
+    if(pending && !st.plot.error && !st.plot.stopped && st.plot.report){
+      setTimeout(()=>doPlot(pending.scope,pending),0);
+    }
     if (st.plot.error) toast('Plot failed: ' + st.plot.error, true);
     else if (st.plot.stopped) toast(st.mock ? 'Simulation stopped.' : 'Plot stopped.');
     else if (st.plot.report) toast(st.mock ? 'Simulation complete.' : 'Plot complete.');

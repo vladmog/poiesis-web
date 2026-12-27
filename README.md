@@ -44,3 +44,25 @@ Open http://localhost:8730/ in Chrome. The build downloads the browser Python ru
 The Studio editor and graph interface run on the browser’s main thread. The Python drawing engine runs in a Web Worker using Pyodide. Projects and the program library persist in IndexedDB. The USB driver sends movement commands directly from Chrome. The simulator and time estimates use the browser motion planner.
 
 The desktop edition is at https://github.com/vladmog/poiesis.
+
+## Fretboard matrix
+
+Choose **Plus → Program**, select or draw a region, and choose **Fretboard matrix**.
+Set the number of strings and choose the open notes from low to high. **All fourths**
+keeps the lowest note and tunes each successive row five semitones higher.
+Drag the middle of the fret window to transpose the view, or either end to
+change its width. Fret 0 is the open string. Use the extent menu for longer necks.
+
+**Edit markers** opens a map of the visible positions. Tap circles to keep them,
+then confirm with **Keep**. Positions stay tied to the same row and fret.
+**Markers** switches between all, selected and none without clearing your saved selection.
+**Labels** switches between intervals, note names and empty circles. Turn off
+**Interval colors** for a monochrome board. Handwritten drawings remain separate.
+
+**Plot** opens pen passes for colored boards. Map multiple inks to the same pen
+to combine them. Preview the highlighted strokes and load the indicated pen
+before starting each pass. Leave the paper and carriage registered between
+passes. Cancel after one pass to print a single layer, or choose **All in one pen**
+at the start. Use ordinary Plot for separate colors. Optimized routes and
+multi-position jobs do not provide this pen-change workflow. Canvas SVG export
+preserves the original interval colors independently of pen assignments.

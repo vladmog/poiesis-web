@@ -35,6 +35,7 @@ class PlanReq(BaseModel):
     canvas: bool = False
     wait_for_view: bool = False
     prepared_route: Optional[str] = None
+    pen_colors: Optional[List[str]] = None
 
 
 def collect_items(req: PlanReq, p, *, canvas=False, effective=None) -> List[Tuple[object, tuple, str]]:
@@ -139,7 +140,7 @@ def register(app: FastAPI) -> None:
             items, travel=travel, plot_options=options,
             want_estimate=req.estimate and not issues,
             project_path=project.path, areas=project.areas, pose=project.plotter_pose,
-            scope_area=req.id if req.scope=="area" else None, optimize=optimize, canvas_preview=canvas,
+            scope_area=req.id if req.scope=="area" else None, optimize=optimize, canvas_preview=canvas, pen_colors=req.pen_colors,
         )
 
         if issues:
@@ -177,7 +178,7 @@ def register(app: FastAPI) -> None:
 
     @app.post("/api/plan")
     async def plan(req: PlanReq):
-        if not req.canvas or req.scope != "all":
+        if not req.canvas or req.scope != "all" or req.pen_colors is not None:
             built, _ = await make_plan(req, canvas=req.canvas)
             return built
         st = state()
@@ -227,6 +228,8 @@ def register(app: FastAPI) -> None:
                                             st.settings.plot_options(), False, True)
         if key != route_key(req):
             raise HTTPException(409, "The plot changed. Run Optimize again.")
+        if req.pen_colors is not None or any(p.get("pen_runs") for p in plan["pieces"]):
+            raise HTTPException(400, "Use Plot to choose pens for a layered drawing.")
         if not plan["polylines"]:
             raise HTTPException(400, "No strokes are within plotter travel.")
         token = uuid4().hex
@@ -240,6 +243,8 @@ def register(app: FastAPI) -> None:
     @app.post("/api/plot")
     async def plot(req: PlanReq):
         target = req.target or state().device.target
+        if req.prepared_route and req.pen_colors is not None:
+            raise HTTPException(400, "Choose individual pens before optimizing.")
         if req.prepared_route:
             if not prepared or prepared[:2] != (req.prepared_route, route_key(req)):
                 raise HTTPException(409, "The prepared route expired. Run Optimize again.")

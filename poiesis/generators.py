@@ -768,9 +768,21 @@ def render(gid: str, params: Optional[Dict] = None, project_path=None,
         raise GeneratorError(rec.error or f"{gid} could not be loaded")
     values, reset = coerce(rec.params, params)
     ctx = _context(rec.space, quad, area_name, _seed_from(rec.params, values), boundary_uv, seams)
+    pen_runs = []
     def draw():
         with _helper_imports(rec.path):
-            return _normalise_output(rec.fn(values, ctx), gid), None
+            drawing = rec.fn(values, ctx)
+            lines = _normalise_output(drawing, gid)
+            if getattr(drawing, "pen_runs", None):
+                if rec.cacheable:
+                    raise GeneratorError("Layered drawings require CACHEABLE = False")
+                for color, count in drawing.pen_runs:
+                    if not re.fullmatch(r"#[0-9a-fA-F]{6}", color) or type(count) is not int or count < 1:
+                        raise GeneratorError("Invalid pen layer")
+                    pen_runs.append([color.upper(), count])
+                if sum(n for _, n in pen_runs) != len(lines):
+                    raise GeneratorError("Every stroke needs a pen assignment")
+            return lines, None
 
     try:
         if project_path is not None and rec.cacheable:
@@ -789,6 +801,7 @@ def render(gid: str, params: Optional[Dict] = None, project_path=None,
     except BaseException as exc:                             # noqa: BLE001
         raise GeneratorError(describe_failure(exc, rec.path)) from None
     detail = {
+        **({"pen_runs":pen_runs} if pen_runs else {}),
         "space": rec.space,
         "source": rec.stamp,
         "generator": gid,

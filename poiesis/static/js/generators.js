@@ -17,6 +17,7 @@
 
 import { $, api, confirmBox, guard, text, toast } from './api.js';
 import { applyProjectState, selectedArtwork, selectionIntent, state } from './store.js';
+import {matrixForm} from './fret-matrix.js';
 import * as genform from './genform.js';
 import * as preview from './preview.js';
 
@@ -85,7 +86,7 @@ async function fire() {
     previewError = r.ok ? null : r.error;
     showError(r.ok ? null : r.error);
     if (r.ok && selectedArtwork() && selectedArtwork().id === aid) {
-      preview.setGeneratorPreview({ artwork: aid, polylines: r.polylines });
+      preview.setGeneratorPreview({ artwork: aid, polylines: r.polylines, pen_runs:r.pen_runs });
     }
   } catch (e) {
     // Only the network gets here - a generator that raised answers 200 with a
@@ -267,10 +268,15 @@ export function render() {
       onInput: () => schedule(art.id, genform.read(params, $('gen-fields'))),
       onChange: () => commit(art.id, genform.read(params, $('gen-fields'))),
     });
+    if(art.generator==='fretboard_matrix' && form.querySelector('[data-key=positions]')){
+      matrixForm(form,()=>schedule(art.id,genform.read(params,form)),()=>commit(art.id,genform.read(params,form)));
+    }
     $('gen-fields').replaceChildren(form);
     return;
   }
 
+  const form=$('gen-fields').firstElementChild;
+  if(form?.matrixDragging?.())return;
   // Same form: refresh values the server may have adjusted, but never write
   // into the control the user is currently in.
   for (const p of params) {
@@ -287,6 +293,7 @@ export function render() {
     if (slider) slider.value = v;
   }
   genform.updateVisibility(params, $('gen-fields'));
+  form?.refreshMatrix?.();
   if (changedLayout && $('gen-fields').contains(document.activeElement) &&
       !pendingEdits.has(`${state.project.slug}:${art.id}`)) {
     schedule(art.id, genform.read(params, $('gen-fields')));
