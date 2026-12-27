@@ -33,7 +33,7 @@
 }
 /* Keep the machine accent true to the palette, including over colored paper. */
 :root:is([data-theme^="dark-neon-"],[data-theme="dark-aurora"],[data-theme="dark-cinder"],[data-theme="dark-blacklight"],[data-theme="dark-afterburn"],[data-theme="dark-deep-sea"]) #preview {
-  & .plotter-layer > .plotter-reference {color:var(--accent);mix-blend-mode:normal}
+  & .plotter-layer > .plotter-reference, & .plotter-caption {color:var(--accent);mix-blend-mode:normal}
   & .plotter-rail {fill:color-mix(in srgb,var(--accent) 35%,var(--stage))}
   & .plotter-home {fill:var(--accent)}
   & .machine-bounds {stroke:color-mix(in srgb,var(--accent) 55%,var(--stage))}

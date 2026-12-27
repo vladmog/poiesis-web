@@ -64,6 +64,8 @@ const HAIRLINE = { 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke' };
 function plotterReference() {
   if(stage.stageName()!=='machine'||!svgNode)return;
   const layer=svgNode.querySelector('.plotter-layer');if(!layer)return;
+  const foreground=svgNode.querySelector('.plotter-caption');
+  foreground.replaceChildren();
   layer.replaceChildren();
   const bounds=svgNode.getBoundingClientRect();
   if((!state.view.plotter&&!alignmentPreview())||!bounds.width||!bounds.height)return;
@@ -84,7 +86,7 @@ function plotterReference() {
     label.setAttribute('role','button');label.setAttribute('tabindex','0');
     label.setAttribute('aria-label','Align plotter to paper');label.style.cursor='pointer';
     const name=el('text',{class:'plotter-label','text-anchor':'middle','dominant-baseline':'central',
-      'font-size':9*k,'letter-spacing':.8*k});name.textContent='PLOTTER';label.append(name);g.append(label);
+      'font-size':9*k,'letter-spacing':.8*k});name.textContent='PLOTTER';label.append(name);foreground.append(label);
   }
   layer.append(g);
   positionAlignmentMenu();
@@ -537,6 +539,9 @@ export function draw() {
     svg.appendChild(c);
   }
 
+  // Only the caption floats above the drawing. Keep explicit alignment
+  // targets above it so paper/edge selection still works during alignment.
+  svg.appendChild(el('g',{class:'plotter-caption plotter-reference',transform,'pointer-events':'none'}));
   drawAlignmentTargets(svg);
   stage.replaceContent(svg);
   if (simulating) simulation.mount(svgNode);
@@ -659,6 +664,33 @@ export function show(onPick) {
     }
     return null;
   };
+  // HTML name tags and parameter panels are siblings above the SVG. Use
+  // the actual rotated SVG hit shape rather than its axis-aligned bounds.
+  const surface=document.getElementById('preview-wrap');
+  let overlayTap=null;
+  const overlayDown=ev=>{
+    if(overlayTap)overlayTap=null;
+    if(!ev.isPrimary || ev.button!==0 || document.body.dataset.alignPhase ||
+       !ev.target.closest('#canvas-names,#parameter-panels'))return;
+    if(!document.elementsFromPoint(ev.clientX,ev.clientY).some(n=>n.closest('[data-align-plotter]')))return;
+    ev.stopPropagation();
+    ev.preventDefault();
+    surface.setPointerCapture(ev.pointerId);
+    overlayTap=ev;
+  };
+  const overlayEnd=ev=>{
+    if(overlayTap?.pointerId!==ev.pointerId)return;
+    const start=overlayTap;
+    if(ev.type==='pointermove' && Math.hypot(ev.clientX-start.clientX,ev.clientY-start.clientY)<=6)return;
+    overlayTap=null;
+    if(ev.type==='pointerup' && Math.hypot(ev.clientX-start.clientX,ev.clientY-start.clientY)<=6 &&
+       !simulation.isActive())openAlignment();
+  };
+  const overlayListeners=new AbortController();
+  for(const type of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture']){
+    surface.addEventListener(type,type==='pointerdown'?overlayDown:overlayEnd,
+      {capture:true,signal:overlayListeners.signal});
+  }
   let pressed = null, origin = null, moved = false;
   const pointers = new Set();
   const releasePointer = ev => {
@@ -711,6 +743,7 @@ export function show(onPick) {
 
   stage.mount('machine', node, { render: draw, unmount: () => {
     simulation.unmount();
+    overlayListeners.abort();
     svgNode = null;
     window.removeEventListener('pointerup',releasePointer,true);
     window.removeEventListener('pointercancel',releasePointer,true);
