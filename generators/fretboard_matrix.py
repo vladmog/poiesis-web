@@ -26,6 +26,8 @@ PARAMS = [
     dict(key="labels", type="choice", label="Labels", default="intervals",
          choices=[["intervals","Intervals"],["notes","Notes"],["blank","Blank"]]),
     dict(key="colors", type="bool", label="Interval colors", default=True),
+    dict(key="clearance_mm", type="float", label="Hatch clearance (mm)", default=.6,
+         min=.1, max=2, step=.05, hint="Gap from the lettering and the circle to the colored strokes."),
     dict(key="grid", type="bool", label="Strings and frets", default=True),
 ]
 
@@ -68,15 +70,17 @@ def _shadow(a, b, y, gap):
     return (min(hits), max(hits)) if hits else None
 
 
-def _hatch(radius, strokes):
+def _hatch(radius, strokes, clearance_mm):
     # Use a 45 degree frame. All distances are in inches.
     k = math.sqrt(.5)
     edges = []
     for line in strokes:
         rotated = [((x-y)*k, (x+y)*k) for x, y in line]
         edges.extend(zip(rotated, rotated[1:]))
-    gap = min(.82/25.4, .105*radius)
-    inner = radius - min(.43/25.4, .08*radius)
+    gap = clearance_mm/25.4
+    inner = radius - gap
+    if inner <= 0:
+        return
     pitch = max(.43/25.4, inner/64)
     count = int(inner/pitch)
     for i in range(-count, count+1):
@@ -93,6 +97,15 @@ def _hatch(radius, strokes):
                 break
 
 
+def _inlay(x, y, radius):
+    """A solid position dot with one continuous pen stroke."""
+    turns = max(1, math.ceil(radius*25.4/.24))
+    steps = turns*24
+    return [(x + radius*min(i/steps, 1)*math.cos(i*math.tau/24),
+             y + radius*min(i/steps, 1)*math.sin(i*math.tau/24))
+            for i in range(steps+25)]
+
+
 def generate(p, ctx):
     columns = p.last_fret - p.first_fret + 1
     if columns < 1:
@@ -105,13 +118,28 @@ def generate(p, ctx):
             row, fret = map(int, token[1:].split(":"))
             if 0 <= row < len(pitches):
                 linked.add((pitches[row]+fret)%12)
-    dx, dy = ctx.width/columns, ctx.height/p.rows
+    portrait = ctx.height > ctx.width
+    width, across = (ctx.height, ctx.width) if portrait else (ctx.width, ctx.height)
+    dx, dy = width/columns, across/p.rows
+    # Keep the string spacing stable while sliding the fret window.
+    dot = min(.95/25.4, .062*min(dx,dy))
+    height = across - 4*dot
+    dy = height/p.rows
     radius = .37*min(dx, dy)
     grid = []
+    lettering = []
     templates = {}
     inks = [[] for _ in NOTES]
     if p.grid:
-        grid.extend([[(i*dx, 0), (i*dx, ctx.height)] for i in range(columns+1)])
+        grid.extend([[(i*dx, 0), (i*dx, height)] for i in range(columns+1)])
+        if p.first_fret == 0:
+            nut = dx - min(dx*.065, .75/25.4)
+            grid.append([(nut, 0), (nut, height)])
+        for col in range(columns):
+            fret = p.first_fret+col
+            if fret and fret%12 in (0, 3, 5, 7, 9):
+                for offset in (-1.8, 1.8) if fret%12 == 0 else (0,):
+                    grid.append(_inlay((col+.5)*dx + offset*dot, height+2*dot, dot))
     for row, pitch in enumerate(pitches):
         y = (p.rows-row-.5)*dy
         start = 0
@@ -132,12 +160,17 @@ def generate(p, ctx):
             if label not in templates:
                 strokes = text(label, 0, 0, radius*(.94 if len(label)==1 else .69),
                                anchor="middle", baseline="middle") if label else []
-                templates[label] = strokes, list(_hatch(radius, strokes)) if p.colors else []
+                templates[label] = strokes, list(_hatch(radius, strokes, p.clearance_mm)) if p.colors else []
             strokes, fill = templates[label]
-            for layer, paths in ((grid, strokes), (inks[index], fill)):
-                layer.extend([[(x+u,y+v) for u,v in line] for line in paths])
+            # Rotate the playing surface, but keep glyphs and hatches upright.
+            cx, cy = (across-y, x) if portrait else (x, y)
+            for layer, paths in ((lettering, strokes), (inks[index], fill)):
+                layer.extend([[(cx+u,cy+v) for u,v in line] for line in paths])
         if p.grid:
-            grid.append([(start,y),(ctx.width,y)])
+            grid.append([(start,y),(width,y)])
+    if portrait:
+        grid = [[(across-y,x) for x,y in line] for line in grid]
+    grid.extend(lettering)
     if not grid and not any(inks):
         raise ValueError("No markers in this window. Show strings and frets or select visible markers.")
     drawing = Drawing()
