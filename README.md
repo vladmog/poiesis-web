@@ -66,3 +66,7 @@ passes. Cancel after one pass to print a single layer, or choose **All in one pe
 at the start. Use ordinary Plot for separate colors. Optimized routes and
 multi-position jobs do not provide this pen-change workflow. Canvas SVG export
 preserves the original interval colors independently of pen assignments.
+
+### Borders
+
+Choose **Program → Borders** on a paper or region. Pick a style and set the inset and thickness. The border grows inward, so leave room around the artwork. Try Iron scrollwork at 4 mm for an ornamental frame. Single line uses the width of your pen.

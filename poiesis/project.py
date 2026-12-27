@@ -43,6 +43,45 @@ DEFAULT_NAME = "Untitled"
 DEFAULT_AREA_NAME = "Paper"
 
 
+def _retire_spiral_options(document):
+    """Open old experimental plots as ordinary spirals. Leave the source file intact."""
+    from copy import deepcopy
+
+    retired = {"spiral_weave", "weave_mm", "weave_twist"}
+    graph = document.get("visual_graph") or {}
+    nodes = {node["id"] for node in graph.get("nodes", []) if node.get("kind") == "photo_spiral"}
+    bindings = (document.get("variables") or {}).get("bindings", [])
+    if not (nodes or any(b.get("field") in retired for b in bindings)
+            or any(retired.intersection(member.get("photo_options") or {})
+                   for art in document.get("artworks", []) for member in art.get("members", []))):
+        return document
+    doc = deepcopy(document)
+    for art in doc.get("artworks", []):
+        for member in art.get("members", []):
+            for key in retired:
+                (member.get("photo_options") or {}).pop(key, None)
+    if nodes:
+        graph = doc["visual_graph"]
+        for node in graph["nodes"]:
+            if node["id"] in nodes:
+                for key in retired:
+                    node.get("settings", {}).pop(key, None)
+        graph["wires"] = [w for w in graph.get("wires", [])
+                          if w.get("target") not in nodes or w.get("port") not in retired]
+    if bindings:
+        variables = doc["variables"]
+        variables["bindings"] = [b for b in bindings if b.get("field") not in retired]
+        # Keep definitions for scripts and any controls still used elsewhere.
+        dedicated = {b["name"] for b in bindings if b.get("field") in retired
+                     and b.get("name") == b.get("field") and not b.get("scope")}
+        dedicated.difference_update(b.get("name") for b in variables["bindings"])
+        for group in variables.get("groups", []):
+            group["inputs"] = [i for i in group.get("inputs", [])
+                               if not (i.get("kind") == "slider" and not i["variable"].get("scope")
+                                       and i["variable"]["name"] in dedicated)]
+    return doc
+
+
 class ProjectError(ValueError):
     """A project could not be read, written or changed as asked."""
 
@@ -386,6 +425,7 @@ class Project:
             raise ProjectError(
                 f"this project was saved by a newer version of Poiesis "
                 f"(format {version}, this one reads {SCHEMA_VERSION})")
+        d = _retire_spiral_options(d)
         areas = AreaSet.from_list(d.get("areas"))
         p = cls(
             path=path,
