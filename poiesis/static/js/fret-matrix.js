@@ -1,6 +1,6 @@
 // The numeric fields remain the canonical generator inputs for undo and project transfer.
 const notes='C Db D Eb E F Gb G Ab A Bb B'.split(' ');
-const intervals='1 b2 2 b3 3 4 b5 5 b6 6 b7 7'.split(' ');
+const spellings='1/#7 b2/#1 2/bb3 b3/#2 3/b4 4/#3 b5/#4 5/bb6 b6/#5 6/bb7 b7/#6 7/b1'.split(' ').map(s=>s.split('/'));
 const colors='#FF0000 #AA7733 #EEBB00 #007744 #44CC66 #2299DD #EE7700 #0055BB #6644AA #BB77FF #AA2255 #FF66AA'.split(' ');
 function button(title, action){
   const b=document.createElement('button');
@@ -21,6 +21,8 @@ export function matrixForm(form,preview,commit){
   const field=k=>form.querySelector('[data-parameter-field="'+k+'"]');
   const first=input('first_fret'),last=input('last_fret');
   for(const key of ['first_fret','last_fret','positions','tuning'])field(key).style.display='none';
+  const spelling=input('spellings');
+  if(spelling)field('spellings').style.display='none';
   const uncolored=input('uncolored');
   if(uncolored)field('uncolored').style.display='none';
   const controls=document.createElement('section');
@@ -134,7 +136,24 @@ export function matrixForm(form,preview,commit){
     dialog.className='matrix-editor';
     const saved=new Set(), sources=new Set();
     const muted=new Set(uncolored?.value.match(/\S+/g)||[]);
-    let coloring=false, markerEdits=false;
+    let coloring=false, markerEdits=false, spellingMode=false;
+    const options=document.createElement('div');
+    options.className='matrix-spellings';
+    const intervals=spellings.map(([base])=>base);
+    for(const token of spelling?.value.split(/\s+/)||[]){
+      const i=spellings.findIndex(pair=>pair.includes(token));
+      if(i>=0)intervals[i]=token;
+    }
+    spellings.forEach((pair,i)=>{
+      const label=document.createElement('label');
+      label.textContent=pair[0];
+      const select=document.createElement('select');
+      select.setAttribute('aria-label','Spell '+pair[0]);
+      for(const name of pair)select.add(new Option(name,name));
+      select.value=intervals[i];
+      select.onchange=()=>{intervals[i]=select.value;show()};
+      label.append(select);options.append(label);
+    });
     const originalMode=input('markers').value;
     function setColor(key,on){
       if(on)muted.delete(key);else muted.add(key);
@@ -228,14 +247,17 @@ export function matrixForm(form,preview,commit){
         input('positions').value=[...saved].map(k=>sources.has(k)?'+'+k:k).join(' ');
         input('markers').value=saved.size?'selected':'none';
       }
+      if(spelling)spelling.value=intervals.filter((name,i)=>name!==spellings[i][0]).join(' ');
       if(uncolored)uncolored.value=[...muted].join(' ');
       dialog.close();refresh();commit();
     });
     const modes=document.createElement('div');
     modes.className='matrix-modes';
-    const markers=button('Markers',()=>{coloring=false;show()});
-    const color=button('Color',()=>{coloring=true;show()});
+    const markers=button('Markers',()=>{spellingMode=false;coloring=false;show()});
+    const color=button('Color',()=>{spellingMode=false;coloring=true;show()});
     if(uncolored)modes.append(markers,color);
+    const spell=button('Spelling',()=>{spellingMode=true;coloring=false;show()});
+    if(spelling)modes.append(spell);
     const help=document.createElement('p');
     const unlink=button('Hide copies',()=>{markerEdits=true;sources.clear();show()});
     function setAll(on){
@@ -253,33 +275,38 @@ export function matrixForm(form,preview,commit){
       const linked=new Set([...sources].map(pitch));
       let count=0;
       grid.classList.toggle('editing-color',coloring);
-      markers.setAttribute('aria-pressed',String(!coloring));
+      options.hidden=!spellingMode;
+      all.hidden=clear.hidden=spellingMode;
+      spell.setAttribute('aria-pressed',String(spellingMode));
+      markers.setAttribute('aria-pressed',String(!coloring&&!spellingMode));
       color.setAttribute('aria-pressed',String(coloring));
       cells.forEach((b,key)=>{
         const state=sources.has(key)?'source':saved.has(key)?'kept':linked.has(pitch(key))?'copy':'hidden';
         const visible=markerEdits||originalMode==='selected'?state!=='hidden':originalMode==='all';
         const filled=visible&&!muted.has(key);
         b.dataset.marker=coloring?(visible?'kept':'hidden'):state;
-        b.disabled=coloring&&!visible;
+        b.disabled=spellingMode||coloring&&!visible;
+        if(input('labels').value!=='notes')b.textContent=intervals[(pitch(key)-root+12)%12];
+        if(spellingMode)b.dataset.marker=visible?'kept':'hidden';
         b.style.setProperty('--marker',input('colors').checked&&!muted.has(key)?'var(--interval)':'var(--fg)');
-        b.setAttribute('aria-pressed',String(coloring?filled:state!=='hidden'));
+        b.setAttribute('aria-pressed',String(spellingMode?visible:coloring?filled:state!=='hidden'));
         b.setAttribute('aria-description',coloring?(visible?(filled?'Colored':'Outline only'):'Hidden'):state);
         if(visible)count++;
       });
-      unlink.hidden=coloring||!sources.size;
+      unlink.hidden=spellingMode||coloring||!sources.size;
       all.textContent=coloring?'Color all':'Select all shown';
       clear.textContent=coloring?'Clear colors':'Clear all';
-      help.textContent=coloring?
+      help.textContent=spellingMode?'Interval spelling applies to every matching position on this board. Note names stay the same.':coloring?
         (count?'Tap to change a fill. Hold to change all matching notes on this board.':'Choose markers in Markers first.')+
         (input('colors').checked?'':' Interval colors is off. Your choices will show when you turn it on.'):
         'Tap to keep a marker. Hold to show matching notes. Hold the double ring again to hide its dashed copies. Tap a copy to keep it.';
-      done.textContent=coloring?'Done':markerEdits||originalMode==='selected'?'Keep '+count:'Done';
+      done.textContent=spellingMode||coloring?'Done':markerEdits||originalMode==='selected'?'Keep '+count:'Done';
       done.disabled=!input('grid').checked && !count;
     }
     dialog.innerHTML='<h3>Edit markers</h3>';
     const bar=document.createElement('div');bar.className='matrix-summary';
     bar.append(all,clear,unlink,button('Cancel',()=>dialog.close()),done);
-    dialog.append(modes,help,grid,bar);document.body.append(dialog);
+    dialog.append(modes,help,options,grid,bar);document.body.append(dialog);
     dialog.onclose=()=>{cancelPress();dialog.remove()};show();dialog.showModal();
   }
 }

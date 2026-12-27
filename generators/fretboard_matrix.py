@@ -12,7 +12,7 @@ NAME = "Fretboard matrix"
 SPACE = "area-local"
 CACHEABLE = False  # Preserve pen assignments alongside freshly generated strokes.
 NOTES = "C Db D Eb E F Gb G Ab A Bb B".split()
-DEGREES = "1 b2 2 b3 3 4 b5 5 b6 6 b7 7".split()
+SPELLINGS = [s.split("/") for s in "1/#7 b2/#1 2/bb3 b3/#2 3/b4 4/#3 b5/#4 5/bb6 b6/#5 6/bb7 b7/#6 7/b1".split()]
 COLORS = "#FF0000 #AA7733 #EEBB00 #007744 #44CC66 #2299DD #EE7700 #0055BB #6644AA #BB77FF #AA2255 #FF66AA".split()
 PARAMS = [
     dict(key="orientation", type="choice", label="Orientation", default="auto",
@@ -28,6 +28,7 @@ PARAMS = [
     dict(key="markers", type="choice", label="Markers", default="all",
          choices=[["all","All"],["selected","Selected positions"],["none","None"]]),
     dict(key="positions", type="string", label="Positions", default=""),
+    dict(key="spellings", type="string", label="Interval spelling (e.g. bb7 #4)", default=""),
     dict(key="uncolored", type="string", label="Uncolored positions", default=""),
     dict(key="labels", type="choice", label="Labels", default="intervals",
          choices=[["intervals","Intervals"],["notes","Notes"],["blank","Blank"]]),
@@ -121,6 +122,14 @@ def generate(p, ctx):
     pitches = tuning(p.tuning, p.rows)
     selected = set(p.positions.split())
     uncolored = set(p.uncolored.split())
+    degrees = [pair[0] for pair in SPELLINGS]
+    for token in p.spellings.split():
+        for i, pair in enumerate(SPELLINGS):
+            if token in pair:
+                degrees[i] = token
+                break
+        else:
+            raise ValueError(f"Unknown interval spelling: {token}")
     linked = set()
     for token in selected:
         if token.startswith("+"):
@@ -171,9 +180,9 @@ def generate(p, ctx):
             index = (note-NOTES.index(p.root))%12
             circle = [(x+radius*math.cos(i*math.tau/40), y+radius*math.sin(i*math.tau/40)) for i in range(40)]
             grid.append(circle + circle[:1])
-            label = "" if p.labels == "blank" else (NOTES[note] if p.labels == "notes" else DEGREES[index])
+            label = "" if p.labels == "blank" else (NOTES[note] if p.labels == "notes" else degrees[index])
             if label not in templates:
-                strokes = text(label, 0, 0, radius*(.94 if len(label)==1 else .69),
+                strokes = text(label, 0, 0, radius*(.94 if len(label)==1 else .69 if len(label)==2 else .48),
                                anchor="middle", baseline="middle") if label else []
                 templates[label] = strokes, list(_hatch(radius, strokes, p.clearance_mm)) if p.colors else []
             strokes, fill = templates[label]

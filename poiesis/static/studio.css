@@ -1552,6 +1552,9 @@ dialog.matrix-editor {width:min(92vw,960px);max-height:90dvh;background:var(--bg
    intact when switching styles. */
 .gen-form:has(> [data-parameter-field="corner_length"]:not([hidden])) > :is([data-parameter-field="thickness"], [data-parameter-field="inset"], [data-parameter-field="repeat"]) {display:none!important}
 
+.matrix-spellings:not([hidden]) {display:grid;grid-template-columns:repeat(auto-fit,minmax(116px,1fr));gap:8px 14px}
+.matrix-spellings label {display:flex;align-items:center;justify-content:space-between}
+.matrix-spellings select {width:76px}
 .matrix-modes {display:flex;gap:4px}
 .matrix-modes button {flex:1}
 .matrix-modes button[aria-pressed=true] {background:var(--fg);color:var(--bg)}

@@ -44,6 +44,13 @@ const engine=process.env.WEBKIT?webkit:chromium;
   await drag('.matrix-end:nth-child(2)',1);await saved('first_fret',4);
   const edit=()=>page.getByRole('button',{name:/Edit markers/}).click();
   await edit();
+  await page.getByRole('button',{name:'Spelling'}).click();
+  await page.getByLabel('Spell 6',{exact:true}).selectOption('bb7');
+  assert(await page.locator('.matrix-cells button').filter({hasText:'bb7'}).count());
+  await page.locator('.matrix-editor').getByRole('button',{name:'Done',exact:true}).click();
+  await saved('spellings','bb7');
+  await page.reload();await ready();await open();await edit();
+  assert(await page.locator('.matrix-cells button').filter({hasText:'bb7'}).count());
   const cell=page.locator('.matrix-cells button');
   await page.screenshot({path:'/tmp/editor-'+port+'.png'});await cell.first().click();await cell.nth(2).click();
   async function hold(cell){
