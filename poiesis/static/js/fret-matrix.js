@@ -116,7 +116,10 @@ export function matrixForm(form,preview,commit){
     const any=input('markers').value==='all' || (input('markers').value==='selected' &&
       input('positions').value.split(' ').some(key=>{
         const [row,fret]=key.split(':').map(Number);
-        return row<+input('rows').value && fret>=+first.value && fret<=+last.value;
+        if(row>=+input('rows').value)return false;
+        if(!key.startsWith('+'))return fret>=+first.value && fret<=+last.value;
+        const rows=pitches(input('tuning').value,+input('rows').value);
+        return rows.some(n=>+first.value+((rows[row]+fret-n-first.value)%12+12)%12<=+last.value);
       }));
     if(!any)input('grid').checked=true;
   },true);
@@ -127,7 +130,11 @@ export function matrixForm(form,preview,commit){
   function openEditor(){
     const dialog=document.createElement('dialog');
     dialog.className='matrix-editor';
-    const saved=new Set(input('positions').value.split(' ').filter(Boolean));
+    const saved=new Set(), sources=new Set();
+    for(const token of input('positions').value.match(/\S+/g)||[]){
+      if(token.startsWith('+'))sources.add(token.slice(1));
+      saved.add(token.replace(/^\+/, ''));
+    }
     const root=notes.indexOf(input('root').value);
     const rows=pitches(input('tuning').value,Math.min(48,+input('rows').value));
     const grid=document.createElement('div');
@@ -137,34 +144,89 @@ export function matrixForm(form,preview,commit){
     const label=value=>{const l=document.createElement('span');l.textContent=value;grid.append(l);};
     label('');frets.forEach(label);
     const cells=new Map();
+    function pitch(key){
+      const [row,fret]=key.split(':').map(Number);
+      return (rows[row]+fret)%12;
+    }
+    function toggleMatches(key){
+      saved.add(key);
+      if(!sources.delete(key)){
+        for(const other of sources)if(pitch(other)===pitch(key))sources.delete(other);
+        sources.add(key);
+      }
+      show();
+    }
+    let press;
+    function cancelPress(){
+      clearTimeout(press?.timer);
+      press=null;
+    }
+    function allowHold(cell,key){
+      cell.oncontextmenu=e=>e.preventDefault();
+      cell.onpointerdown=e=>{
+        cancelPress();
+        if(!e.isPrimary || e.button!==0)return;
+        cell.skipTap=true;
+        cell.setPointerCapture(e.pointerId);
+        press={id:e.pointerId,x:e.clientX,y:e.clientY,
+          timer:setTimeout(()=>{if(dialog.open){press.held=true;toggleMatches(key)}},480)};
+      };
+      cell.onpointermove=e=>{
+        if(e.pointerId===press?.id && Math.hypot(e.clientX-press.x,e.clientY-press.y)>9)cancelPress();
+      };
+      cell.onpointerup=cell.onpointercancel=cell.onlostpointercapture=e=>{
+        if(e.pointerId===press?.id){
+          cell.skipTap=e.type!=='pointerup'||!!press.held;
+          cancelPress();
+        }
+      };
+      cell.onkeydown=e=>{
+        if(e.shiftKey && (e.key==='Enter'||e.key===' ')){
+          e.preventDefault();if(!e.repeat)toggleMatches(key);
+        }
+      };
+    }
     for(let row=rows.length-1;row>=0;row--){
       label(notes[rows[row]]);
       for(const fret of frets){
         const key=row+':'+fret,n=(rows[row]+fret)%12,i=(n-root+12)%12;
-        const cell=button(input('labels').value==='notes'?notes[n]:intervals[i],()=>{
+        const cell=button(input('labels').value==='notes'?notes[n]:intervals[i],e=>{
+          if(e.detail && cell.skipTap)return;
+          sources.delete(key);
           if(saved.has(key))saved.delete(key);else saved.add(key);
           show();
         });
+        allowHold(cell,key);
         cell.setAttribute('aria-label','Row '+(row+1)+', fret '+fret+', '+notes[n]);
         if(input('colors').checked)cell.style.setProperty('--marker',colors[i]);
         cells.set(key,cell);grid.append(cell);
       }
     }
     const done=button('Done',()=>{
-      input('positions').value=[...saved].join(' ');
+      input('positions').value=[...saved].map(k=>sources.has(k)?'+'+k:k).join(' ');
       input('markers').value=saved.size?'selected':'none';
       dialog.close();refresh();commit();
     });
+    const unlink=button('Hide copies',()=>{sources.clear();show()});
     function show(){
-      cells.forEach((b,key)=>b.setAttribute('aria-pressed',String(saved.has(key))));
-      done.textContent='Keep '+saved.size;
-      done.disabled=!input('grid').checked && ![...cells.keys()].some(k=>saved.has(k));
+      const linked=new Set([...sources].map(pitch));
+      let count=0;
+      cells.forEach((b,key)=>{
+        const state=sources.has(key)?'source':saved.has(key)?'kept':linked.has(pitch(key))?'copy':'hidden';
+        b.dataset.marker=state;
+        b.setAttribute('aria-pressed',String(state!=='hidden'));
+        b.setAttribute('aria-description',state);
+        if(state!=='hidden')count++;
+      });
+      unlink.hidden=!sources.size;
+      done.textContent='Keep '+count;
+      done.disabled=!input('grid').checked && !count;
     }
-    dialog.innerHTML='<h3>Edit markers</h3><p>Tap circles to keep them. Faint circles are hidden on the drawing.</p>';
+    dialog.innerHTML='<h3>Edit markers</h3><p>Tap to keep a marker. Hold to show matching notes. Hold the double ring again to hide its dashed copies. Tap a copy to keep it.</p>';
     const bar=document.createElement('div');bar.className='matrix-summary';
     bar.append(button('Select all shown',()=>{cells.forEach((_,k)=>saved.add(k));show()}),
-      button('Clear all',()=>{saved.clear();show()}),button('Cancel',()=>dialog.close()),done);
+      button('Clear all',()=>{saved.clear();sources.clear();show()}),unlink,button('Cancel',()=>dialog.close()),done);
     dialog.append(grid,bar);document.body.append(dialog);
-    dialog.onclose=()=>dialog.remove();show();dialog.showModal();
+    dialog.onclose=()=>{cancelPress();dialog.remove()};show();dialog.showModal();
   }
 }

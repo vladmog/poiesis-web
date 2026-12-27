@@ -99,6 +99,12 @@ def generate(p, ctx):
         raise ValueError("Last fret must be at or above the first fret.")
     pitches = tuning(p.tuning, p.rows)
     selected = set(p.positions.split())
+    linked = set()
+    for token in selected:
+        if token.startswith("+"):
+            row, fret = map(int, token[1:].split(":"))
+            if 0 <= row < len(pitches):
+                linked.add((pitches[row]+fret)%12)
     dx, dy = ctx.width/columns, ctx.height/p.rows
     radius = .37*min(dx, dy)
     grid = []
@@ -111,13 +117,14 @@ def generate(p, ctx):
         start = 0
         for col in range(columns):
             fret = p.first_fret + col
-            if p.markers == "none" or (p.markers == "selected" and f"{row}:{fret}" not in selected):
+            note = (pitch+fret)%12
+            if p.markers == "none" or (p.markers == "selected" and note not in linked
+                                       and f"{row}:{fret}" not in selected):
                 continue
             x = dx*(col+.5)
             if p.grid:
                 grid.append([(start,y),(x-radius,y)])
                 start = x+radius
-            note = (pitch+fret)%12
             index = (note-NOTES.index(p.root))%12
             circle = [(x+radius*math.cos(i*math.tau/40), y+radius*math.sin(i*math.tau/40)) for i in range(40)]
             grid.append(circle + circle[:1])

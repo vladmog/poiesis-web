@@ -46,7 +46,24 @@ const engine=process.env.WEBKIT?webkit:chromium;
   await edit();
   const cell=page.locator('.matrix-cells button');
   await page.screenshot({path:'/tmp/editor-'+port+'.png'});await cell.first().click();await cell.nth(2).click();
-  await page.getByText('Keep 2',{exact:true}).click();await saved('markers','selected');
+  async function hold(cell){
+    const q=await cell.boundingBox();
+    await page.mouse.move(q.x+q.width/2,q.y+q.height/2);
+    await page.mouse.down();await page.waitForTimeout(600);await page.mouse.up();
+  }
+  await hold(cell.first());
+  const copies=page.locator('.matrix-cells [data-marker=copy]');
+  assert.equal(await copies.count(),3);
+  await page.getByText('Keep 5',{exact:true}).click();await saved('markers','selected');
+  await page.reload();await ready();await open();await edit();
+  assert.equal(await cell.first().getAttribute('data-marker'),'source');
+  assert.equal(await copies.count(),3);
+  await copies.first().click();
+  await hold(cell.first());
+  assert.equal(await copies.count(),0);
+  assert.equal(await page.locator('.matrix-cells [aria-pressed=true]').count(),3);
+  await cell.nth(16).click();
+  await page.getByText('Keep 2',{exact:true}).click();await saved('positions','3:4 3:6');
   await field('labels').selectOption('blank');await saved('labels','blank');
   await page.reload();await ready();await open();await edit();
   assert.equal(await page.locator('.matrix-cells [aria-pressed=true]').count(),2);

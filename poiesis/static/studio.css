@@ -1541,3 +1541,9 @@ dialog.matrix-editor {width:min(92vw,960px);max-height:90dvh;background:var(--bg
 .pen-preview svg {background:white;width:100%;height:32dvh}
 .pen-map {max-height:45dvh;overflow:auto}
 @media(max-width:620px){.pen-layout{grid-template-columns:1fr}.pen-map{max-height:24dvh}.pen-preview svg{height:21dvh}}
+
+.matrix-cells button {touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.matrix-cells button[data-marker=source] {box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--fg)}
+.matrix-cells button[data-marker=copy] {background:var(--bg);color:var(--fg);border-style:dashed;box-shadow:none}
+.matrix-editor .matrix-summary {flex-wrap:wrap;gap:8px}
+.matrix-editor .matrix-cells {padding:5px;gap:9px}
